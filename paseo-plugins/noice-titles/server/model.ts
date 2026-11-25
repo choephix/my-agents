@@ -89,9 +89,11 @@ export default function (pi) {
   pi.on("before_agent_start", () => ({ systemPrompt: prompt }));
   // Only the request: no magic-keyword notices or @file attachments.
   pi.on("context", event => ({ messages: event.messages.filter(message => message.role === "user") }));
-  // No date and working-directory reminder.
-  pi.on("before_provider_request", event => strip(event.payload));
+  // No date and working-directory reminder, and no tools: \`--tools=\` still leaves OMP's own report_issue.
+  pi.on("before_provider_request", event => noTools(strip(event.payload)));
 }
+// Anthropic and OpenAI list tools at the top level, Google under \`config\`.
+const noTools = ({ tools, tool_choice, toolConfig, ...payload }) => payload.config ? { ...payload, config: noTools(payload.config) } : payload;
 `;
 const OMP_OVERLAY = "# Written by the Titles Paseo plugin (server/model.ts).\nomitThinking: true\n";
 let ompFiles: Promise<{ extension: string; overlay: string }> | null = null;
@@ -110,7 +112,8 @@ const writeOmpFiles = () => ompFiles ??= (async () => {
 async function askOmp(model: string, systemPrompt: string, input: string, timeoutMs: number) {
   const { extension, overlay } = await writeOmpFiles();
   const env = { ...subprocessEnv(), PASEO_TITLES_SYSTEM_PROMPT: systemPrompt };
-  const args = ["-p", "--no-session", "--no-title", "--no-tools", "--no-lsp", "--no-skills", "--no-rules", "--no-prewalk",
+  // `--no-tools` refuses `-e` (OMP 19.2.1); `--tools=` enables no built-in tool, the extension drops the rest.
+  const args = ["-p", "--no-session", "--no-title", "--tools=", "--no-lsp", "--no-skills", "--no-rules", "--no-prewalk",
     "--no-extensions", "-e", extension, "--config", overlay, "--model", model, ...(model.startsWith("@") ? [] : ["--thinking", "medium"])];
   // Run from the data directory: from the temp directory (25,000 entries here)
   // OMP's repository scan took 1.8 s of its 2.2 s startup.

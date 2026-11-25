@@ -252,8 +252,11 @@ login, with `--safe-mode`, no tools, no MCP, no saved session. It takes about
 *Speed*. The CLI asks for adaptive thinking at medium effort, with the
 thinking text omitted (seen in a captured request, 2026-10-22).
 
-**OMP**: `omp -p --no-session --no-title --no-tools --no-lsp --no-skills
---no-rules --no-prewalk --no-extensions`, through OMP's own logins. Its flags
+**OMP**: `omp -p --no-session --no-title --tools= --no-lsp --no-skills
+--no-rules --no-prewalk --no-extensions`, through OMP's own logins. Not
+`--no-tools`: OMP 19.2.1 refuses it alongside `-e`, which the isolation below needs.
+`--tools=` enables no built-in tool, but OMP still registers its own
+`report_issue` and starts any configured MCP servers. Its flags
 don't isolate the call: even with `--system-prompt`, OMP adds a
 `<project-context>` block (workstation, `~/.omp/agent/AGENTS.md`, its
 completion rules), a date and working-directory reminder, magic-keyword
@@ -263,7 +266,8 @@ the conversation mentions. So Titles writes a small OMP extension,
 `server/model.ts`), and loads only it (`--no-extensions -e …`). It replaces
 the whole system prompt with the plugin's (passed in
 `PASEO_TITLES_SYSTEM_PROMPT`), keeps only the user message, and drops the
-reminder from the provider request. If OMP can't load the extension, it goes
+reminder and every tool (`tools`, `tool_choice`, Google's `toolConfig`) from
+the provider request. If OMP can't load the extension, it goes
 on without it, so Titles drops that answer and reports `OMP failed: Failed to
 load extension …`. A captured request (Anthropic) then holds only the system
 block Anthropic requires (`You are Claude Code, …`), the plugin's prompt and
