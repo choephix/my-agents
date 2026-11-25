@@ -55,7 +55,7 @@ function parseEmbed(original: string, inner: string): Embed | null {
 }
 
 /** Returns inline-code spans for one non-fenced line. Spans are [start, end), including backticks. */
-function inlineCodeSpans(line: string): Array<[number, number]> {
+export function inlineCodeSpans(line: string): Array<[number, number]> {
   const spans: Array<[number, number]> = [];
   let cursor = 0;
   while (cursor < line.length) {
@@ -87,25 +87,32 @@ function appendMarkdown(out: Segment[], text: string): void {
   else out.push({ kind: "markdown", text });
 }
 
-/** Runs `edit` on every line outside fenced code blocks; fence lines and their contents pass through. */
-function mapProseLines(text: string, edit: (line: string) => string): string {
+/** For each line, whether it is prose: not a fence line and not inside a fenced code block. */
+export function proseLineMask(lines: readonly string[]): boolean[] {
   let inFence: string | null = null;
-  return text.split("\n").map((line) => {
+  return lines.map((line) => {
     const fence = FENCE_START.exec(line)?.[1];
     if (inFence) {
       if (fence && fence[0] === inFence[0] && fence.length >= inFence.length) inFence = null;
-      return line;
+      return false;
     }
     if (fence) {
       inFence = fence;
-      return line;
+      return false;
     }
-    return edit(line);
-  }).join("\n");
+    return true;
+  });
+}
+
+/** Runs `edit` on every line outside fenced code blocks; fence lines and their contents pass through. */
+function mapProseLines(text: string, edit: (line: string) => string): string {
+  const lines = text.split("\n");
+  const prose = proseLineMask(lines);
+  return lines.map((line, index) => (prose[index] ? edit(line) : line)).join("\n");
 }
 
 /** Spans of complete Markdown links, `[text](url)`, on one line. */
-function markdownLinkSpans(line: string): Array<[number, number]> {
+export function markdownLinkSpans(line: string): Array<[number, number]> {
   return [...line.matchAll(/\[[^\]\n]*\]\([^)\n]*\)/g)].map((match) => [match.index ?? 0, (match.index ?? 0) + match[0].length]);
 }
 

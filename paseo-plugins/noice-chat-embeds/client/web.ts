@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { MATH_CSS } from "./math";
 
 /** The DOM this module touches; the plugin's tsconfig has no DOM lib. */
 interface LinkElement {
@@ -88,11 +89,11 @@ const SWATCH_CSS = `
 img[src^="data:image/svg+xml,${encodeURIComponent(SWATCH_SVG_START)}"] { user-select: none; -webkit-user-select: none; }
 `;
 
-/** Adds the agent card text and colour swatch styles to the page. Returns the remover; a no-op off the web. */
+/** Adds the agent card text, colour swatch and formula styles to the page. Returns the remover; a no-op off the web. */
 export function installStyles(): () => void {
   if (Platform.OS !== "web") return () => {};
   const style = document.createElement("style");
-  style.textContent = AGENT_TEXT_CSS + SWATCH_CSS;
+  style.textContent = AGENT_TEXT_CSS + SWATCH_CSS + MATH_CSS;
   document.head.appendChild(style);
   return () => style.remove();
 }

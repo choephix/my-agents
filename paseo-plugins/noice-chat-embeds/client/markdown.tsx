@@ -1,9 +1,11 @@
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Markdown, StreamedText } from "@getpaseo/plugin/client/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { View } from "react-native";
 import { z } from "zod";
 import { readChatRepo, resolveVaultNames } from "../shared/preferences";
+import { hasMath, useMath } from "./math";
 import { addColorSwatches, linkIssueRefs, linkWikiLinks, vaultWikiNames } from "./parse";
 import { swatch, SWATCHES } from "./web";
 
@@ -71,5 +73,9 @@ export function MarkdownChunk({ item, agentId }: PluginTimelineItemProps<Markdow
     const issues = repo && wantsRepo ? linkIssueRefs(text, (n) => `[#${n}](${repo}/issues/${n})`) : text;
     return SWATCHES ? addColorSwatches(issues, swatch) : issues;
   }, [repo, text, wantsRepo]);
-  return phase === "streaming" ? <StreamedText text={item.data.text} phase="streaming" /> : <Markdown>{linked}</Markdown>;
+  const mathRef = useRef<View>(null);
+  useMath(mathRef, linked);
+  if (phase === "streaming") return <StreamedText text={item.data.text} phase="streaming" />;
+  // The wrapper is only for messages with formulas: `useMath` finds their code spans under it.
+  return hasMath(linked) ? <View ref={mathRef}><Markdown>{linked}</Markdown></View> : <Markdown>{linked}</Markdown>;
 }

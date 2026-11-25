@@ -7,6 +7,7 @@ import { useSettings } from "@getpaseo/plugin/client";
 import { AGENT_CARD_KIND, agentCardSchema, createAgentCard } from "./client/agent-card";
 import { EmbedCard, embedCardSchema, SvgBlockCard, svgBlockSchema } from "./client/card";
 import { MarkdownChunk, markdownSchema } from "./client/markdown";
+import { MATH_HINT, markMath } from "./client/math";
 import { addColorSwatches, linkIssueRefs, linkWikiLinks, parseMessage, SVG_FENCE, vaultWikiNames } from "./client/parse";
 import { type FeatureSwitch, featureSwitch } from "./client/feature-switch";
 import { startLinkClicks } from "./client/link-clicks";
@@ -45,7 +46,7 @@ function Settings() {
     return <SettingsSection title="File embeds"><SettingsCard><SettingsSwitch label="Enable file embeds" value={current.enabled} disabled onValueChange={() => {}} /></SettingsCard></SettingsSection>;
   }
   return (
-    <SettingsSection title="File embeds" info="Turn Obsidian-style ![[path]] file, image and HTML previews, ![[agent link]] chat previews, #123 GitHub links and colour swatches before #58F287-style hex colours on or off in assistant messages, and choose where Paseo tab links open.">
+    <SettingsSection title="File embeds" info="Turn Obsidian-style ![[path]] file, image and HTML previews, ![[agent link]] chat previews, #123 GitHub links, colour swatches before #58F287-style hex colours and TeX formulas on or off in assistant messages, and choose where Paseo tab links open.">
       <SettingsCard>
         <SettingsSwitch
           label="Enable file embeds"
@@ -65,6 +66,17 @@ function Settings() {
           disabled={settings.saving}
           onValueChange={(value) => {
             const next = { ...settings.values, svgBlocks: value };
+            apply(next);
+            void settings.save(next, settings.revision);
+          }}
+        />
+        <SettingsSwitch
+          label="Render LaTeX math"
+          hint="Draws $…$, $$…$$, \(…\) and \[…\] TeX in finished replies as formulas. Desktop and web app. Needs file embeds on."
+          value={settings.values.math}
+          disabled={settings.saving}
+          onValueChange={(value) => {
+            const next = { ...settings.values, math: value };
             apply(next);
             void settings.save(next, settings.revision);
           }}
@@ -145,12 +157,14 @@ export default function contribute(client: PluginClientContext) {
     query: { itemType: "assistant_message" },
     transform({ item, phase }) {
       if (!current.enabled) return undefined;
-      // Only finished replies, and not on phones: while streaming, a ```svg block stays code.
-      const svg = current.svgBlocks && phase === "complete" && Platform.OS === "web";
-      // Cheap checks first; most messages have no embed, wiki link, `#123`, hex colour or ```svg block.
+      // Only finished replies, and not on phones: while streaming, a ```svg block stays code and TeX stays text.
+      const web = phase === "complete" && Platform.OS === "web";
+      const svg = current.svgBlocks && web;
+      // Cheap checks first; most messages have no embed, wiki link, `#123`, hex colour, ```svg block or formula.
       const hasEmbed = item.text.includes("![[");
+      const source = current.math && web && MATH_HINT.test(item.text) ? markMath(item.text) : item.text;
       // Wiki links to box names are left for the Markdown rows, which look them up in the slip boxes.
-      const text = item.text.includes("[[") ? linkWikiLinks(item.text, { skipVaultNames: true }) : item.text;
+      const text = source.includes("[[") ? linkWikiLinks(source, { skipVaultNames: true }) : source;
       const hasVaultName = phase === "complete" && vaultWikiNames(text).length > 0;
       const hasRef = /#\d\d/.test(item.text) && linkIssueRefs(item.text, () => "") !== item.text;
       // Swatches show in finished replies only; while streaming such a chunk would lose its Markdown.

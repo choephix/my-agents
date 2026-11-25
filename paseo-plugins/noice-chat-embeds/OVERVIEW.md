@@ -91,6 +91,33 @@ its fallback, else the text colour. The picture is drawn as an image, so scripts
 files never load. An incomplete SVG, one without a size or viewBox, one over 256 KB, or one the
 browser can't draw stays a code block with a muted note. The phone app keeps the code block.
 
+## LaTeX math
+
+On by default (**Render LaTeX math** in the plugin's settings; the main switch still turns
+everything off). Paseo's own Markdown draws TeX as text and eats the backslash before
+punctuation (`\;`, `\$`, `\{`), so `$$2000 \times \$6.42$$` used to show as `$$2000 \times $6.42$$`.
+In a finished reply this plugin draws formulas with KaTeX as MathML, in the system's maths font
+(Cambria Math on Windows) and the text colour:
+
+- `$$…$$` or `\[…\]` starting a line and ending on it or a later line of the same paragraph: a
+  display formula on its own line, scrolling sideways when wider than the reply.
+- `$…$` and `\(…\)` in a sentence: an inline formula. `$$…$$` inside a sentence is inline too, in
+  display style.
+- A `$` opens a formula only when a non-space follows it, and closes one only after a non-space
+  and before anything but a letter, digit or `$` (Pandoc's rule, stricter at the end), so prices
+  (`$5 and $6`, `$5-$10`) and `$HOME/$PATH` stay text. `\$` stays a dollar.
+- Fenced code, inline code and Markdown links are left alone, as is TeX containing a backtick.
+- TeX KaTeX can't parse shows its source in red, with the error on hover.
+- While the reply streams, TeX shows as Paseo draws it; it turns into formulas once the reply ends.
+  Desktop and web app only; phones keep the text.
+- Copying a formula gives MathML's text, not the TeX.
+- As with swatches, a reply with a formula loses Paseo's turn footer.
+
+How: the transformer moves each formula into an inline code span (which Markdown keeps verbatim)
+led by an invisible marker; the Markdown row then fills those spans with KaTeX's MathML. Paseo's
+Markdown can draw after the row mounts, so each row with a formula observes its own nodes and
+redraws marked spans; the observer fires only when that row changes, never while idle.
+
 ## Chat embeds
 
 `![[https://app.paseo.sh/h/<serverId>/agent/<agentId>]]` on a line of its own becomes a read-only
