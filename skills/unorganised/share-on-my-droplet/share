@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# Publish files publicly.
+#
+# Reads HOST, ROOT, BASE, and SITES from ~/.config/my-agents/share.env (override with SHARE_CONFIG).
+#
+# Droplet copy (served from $HOST:$ROOT/ -> $BASE/):
+#   share [--force] <local-file-or-folder> <remote-path>   upload, verify, print link(s)
+#   share ls [remote-path]                                 list published files
+#   share rm <remote-path>                                 unpublish
+#
+# Live from this host by symlink, no copy (served from ~/www/<site>/ by webshare-public):
+#   share link <local-file-or-folder> <site>/<path>        symlink, verify, print link(s)
+#   share ls <site>[/path]                                 list what is linked there
+#   share unlink <site>/<path>                             unpublish (removes the symlink only)
+#
+# Uploads over 100 MB need --force. Links have no size limit.
+set -euo pipefail
+
+CONFIG="${SHARE_CONFIG:-$HOME/.config/my-agents/share.env}"
+HOST=""
+ROOT=""
+BASE=""
+SITES=()
+[[ -f "$CONFIG" ]] && source "$CONFIG"
+LIMIT=$((100 * 1024 * 1024))
+WWW=$HOME/www
+
+die() { echo "share: $*" >&2; exit 1; }
+
+clean_path() {
+  local p="${1#/}"; p="${p%/}"
+  [[ "/$p/" == *"/../"* || "/$p/" == *"/./"* ]] && die "invalid path: $1"
+  printf '%s' "$p"
+}
+
+url() { printf '%s/%s' "$BASE" "$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1")"; }
+
+remote() { ssh -o BatchMode=yes "$HOST" "$@"; }
+
+verify() {
+  local code; code=$(curl -s -o /dev/null -w '%{http_code}' "$1")
+  [[ "$code" == 200 ]] || die "$1 returned $code"
+}
+
+# "<site>/<path>" -> sets SITE and SUB; dies unless <site> is a configured local site.
+is_local_site() {
+  local cand="$1" s
+  for s in "${SITES[@]}"; do [[ "$cand" == "$s" ]] && return 0; done
+  return 1
+}
+
+split_site() {
+  local p; p=$(clean_path "$1")
+  SITE=${p%%/*}; SUB=${p#"$SITE"}; SUB=${SUB#/}
+  is_local_site "$SITE" && return 0
+  die "unknown site '$SITE' (sites: ${SITES[*]})"
+}
+
+site_url() { printf 'https://%s/%s' "$SITE" "$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$1")"; }
+
+cmd_ls() {
+  local p; p=$(clean_path "${1:-}")
+  if [[ -n "$p" ]] && is_local_site "${p%%/*}"; then
+    split_site "$p"
+    (cd "$WWW/$SITE/$SUB" && find . -mindepth 1 -maxdepth 4 \( -type l -printf '%P -> %l\n' \) -o \( -type f -printf '%P\n' \) | sort)
+    return
+  fi
+  remote "cd $ROOT/$(printf %q "$p") && find . -type f ! -name 'serve.json*' -printf '%P\n' | sort"
+}
+
+cmd_link() {
+  [[ $# -eq 2 ]] || die "usage: share link <local-file-or-folder> <site>/<path>"
+  local src; src=$(realpath -e -- "$1" 2>/dev/null) || die "not found: $1"
+  split_site "$2"
+  [[ -n "$SUB" ]] || die "path must not be the site root"
+  [[ "/$SUB/" != */.* ]] || die "path segments starting with '.' are never served: $SUB"
+  local dst="$WWW/$SITE/$SUB"
+  [[ -e "$dst" || -L "$dst" ]] && die "already exists: $dst"
+  mkdir -p -- "$(dirname -- "$dst")"
+  ln -s -- "$src" "$dst"
+
+  local files=() f n=0 more=0
+  if [[ -d "$src" ]]; then
+    if [[ -f "$src/index.html" ]]; then
+      files=("$SUB/")
+    else
+      while IFS= read -r f; do
+        if (( n < 20 )); then files+=("$SUB/$f"); else more=$((more + 1)); fi
+        n=$((n + 1))
+      done < <(cd "$src" && find -L . -type f ! -path '*/.*' -printf '%P\n' | sort)
+    fi
+  else
+    files=("$SUB")
+  fi
+  (( ${#files[@]} )) || { rm -- "$dst"; die "nothing servable in $src (dotfiles are never served)"; }
+  for f in "${files[@]}"; do u=$(site_url "$f"); verify "$u"; echo "$u"; done
+  (( more == 0 )) || echo "... and $more more files under $(site_url "$SUB/")"
+}
+
+cmd_unlink() {
+  [[ $# -eq 1 ]] || die "usage: share unlink <site>/<path>"
+  split_site "$1"
+  local dst="$WWW/$SITE/$SUB"
+  [[ -n "$SUB" && -L "$dst" ]] || die "not a published symlink: $dst"
+  rm -- "$dst"
+  echo "unlinked $SITE/$SUB"
+}
+
+cmd_rm() {
+  [[ $# -eq 1 ]] || die "usage: share rm <remote-path>"
+  local p; p=$(clean_path "$1")
+  [[ -n "$p" ]] || die "refusing to remove the site root"
+  remote "rm -r -- $ROOT/$(printf %q "$p")"
+  echo "removed $p"
+}
+
+cmd_upload() {
+  local force=0 args=()
+  for a in "$@"; do [[ "$a" == --force ]] && force=1 || args+=("$a"); done
+  [[ ${#args[@]} -eq 2 ]] || die "usage: share [--force] <local-file-or-folder> <remote-path>"
+  local src="${args[0]}" dest; dest=$(clean_path "${args[1]}")
+  [[ -e "$src" ]] || die "not found: $src"
+  [[ -n "$dest" ]] || die "remote path must not be the site root"
+
+  local size; size=$(du -sbL "$src" | cut -f1)
+  if (( size > LIMIT && ! force )); then
+    die "$(numfmt --to=iec "$size") exceeds 100 MB; confirm with Stefan, then rerun with --force"
+  fi
+
+  local files=()
+  if [[ -d "$src" ]]; then
+    rsync -aL --mkpath -- "${src%/}/" "$HOST:$ROOT/$dest/"
+    if [[ -f "$src/index.html" ]]; then
+      files=("$dest/")
+    else
+      while IFS= read -r f; do files+=("$dest/$f"); done < <(cd "$src" && find -L . -type f -printf '%P\n' | sort)
+    fi
+  else
+    rsync -aL --mkpath -- "$src" "$HOST:$ROOT/$dest/"
+    files=("$dest/$(basename "$src")")
+  fi
+
+  for f in "${files[@]}"; do u=$(url "$f"); verify "$u"; echo "$u"; done
+}
+
+case "${1:-}" in
+  ls) shift; cmd_ls "$@" ;;
+  rm) shift; cmd_rm "$@" ;;
+  link) shift; cmd_link "$@" ;;
+  unlink) shift; cmd_unlink "$@" ;;
+  ""|-h|--help) sed -n '2,15s/^# \{0,1\}//p' "$0" ;;
+  *) cmd_upload "$@" ;;
+esac
