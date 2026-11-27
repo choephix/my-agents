@@ -8,7 +8,6 @@ export class OmpProviders {
   #known: ReadonlySet<string> | undefined;
   readonly #rechecked = new Set<string>();
   #loading: Promise<ReadonlySet<string>> | undefined;
-  readonly #listeners = new Set<() => void>();
 
   constructor(fetch: () => Promise<string[]>) {
     this.#fetch = fetch;
@@ -18,7 +17,6 @@ export class OmpProviders {
     this.#loading ??= this.#fetch()
       .then(ids => {
         this.#known = new Set(ids);
-        for (const listener of this.#listeners) listener();
         return this.#known;
       })
       .finally(() => {
@@ -35,19 +33,4 @@ export class OmpProviders {
     this.#rechecked.add(provider);
     return (await this.#load()).has(provider);
   }
-
-  /** For rows: `undefined` until the list has loaded (then it re-renders). */
-  peek = (provider: string): boolean | undefined => {
-    if (!this.#known) {
-      void this.#load().catch(() => undefined);
-      return undefined;
-    }
-    if (!this.#known.has(provider) && !this.#rechecked.has(provider)) void this.isOmp(provider).catch(() => undefined);
-    return this.#known.has(provider);
-  };
-
-  subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => void this.#listeners.delete(listener);
-  };
 }

@@ -53,7 +53,7 @@ function isRunning(row: Row): boolean {
 }
 
 /** The current time, ticking every second while `active`. */
-export function useNow(active: boolean): number {
+function useNow(active: boolean): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!active) return;
@@ -63,7 +63,7 @@ export function useNow(active: boolean): number {
   return active ? now : Date.now();
 }
 
-export function IconButton({
+function IconButton({
   icon,
   label,
   onPress,

@@ -31,8 +31,3 @@ async function readProviderConfig(home = process.env.PASEO_HOME ?? join(homedir(
 export async function readOmpProviders(home?: string): Promise<string[]> {
   return ompProviderIds(await readProviderConfig(home));
 }
-
-/** The built-in provider a (custom) provider runs on. */
-export async function readBaseProvider(provider: string): Promise<string> {
-  return baseProvider(provider, await readProviderConfig());
-}

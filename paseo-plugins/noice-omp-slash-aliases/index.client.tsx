@@ -1,19 +1,11 @@
-import { settingsRpc } from "@getpaseo/plugin";
 import type { PluginButtonRegistration, PluginClientContext } from "@getpaseo/plugin/client";
 import { BTW_ICON, createBtwPopover, createPillIcon } from "./client/btw-sheet";
 import { BtwStore, formatElapsed, isBusy } from "./client/btw-store";
 import { startChats } from "./client/chats";
-import { createNextChatComposerItem } from "./client/next-chat";
 import { OmpProviders } from "./client/omp-providers";
-import { createSettingsScreen } from "./client/settings";
-import { createTanRow, TanRowData, type TanRpc } from "./client/tan-row";
-import { btwAsk, btwDismiss, btwList, btwWatch } from "./shared/btw";
 import { popoverFor, startPhoneMenu, tabTitle } from "./client/phone-menu";
-import { DEFAULTS, preferences, type Preferences } from "./shared/preferences";
+import { btwAsk, btwDismiss, btwList, btwWatch } from "./shared/btw";
 import { ompProviders } from "./shared/providers";
-import { tanStatus } from "./shared/tan";
-
-const PLUGIN_ID = "noice-omp-slash-aliases";
 
 interface Alias {
   name: string;
@@ -27,14 +19,9 @@ const ALIASES: Alias[] = [
   { name: "omfg", description: "OMP: turn a correction into a persistent rule", argumentHint: "<correction>", send: args => `/follow-up /omfg ${args}` },
   { name: "queue", description: "OMP: queue a message after the current turn", argumentHint: "<message>", send: args => `/follow-up ${args}` },
 ];
-/** Behind the "/tan command" setting, off by default. */
-const TAN_ALIAS: Alias = { name: "tan", description: "OMP: run a background tangent (without interrupting)", argumentHint: "<work>", send: args => `/follow-up /tan ${args}` };
 
 /** Paseo can echo the queued message with or without its transport prefix. */
 const BTW_SEND = /^(?:\/follow-up )?\/btw /;
-/** Paseo's echo of a /tan send; the rest is your text. */
-const TAN_SEND = /^(?:\/follow-up )?\/tan(?:\s+|$)/;
-const TAN_DISPATCH_RECORD = "background-tan-dispatch";
 
 export default function contribute(client: PluginClientContext) {
   const store = new BtwStore({
@@ -60,9 +47,6 @@ export default function contribute(client: PluginClientContext) {
     dismiss: async (agentId, id) => void (await client.rpc(btwDismiss, { agentId, id })),
   });
   const PillIcon = createPillIcon(store);
-  const tanRpc: TanRpc = {
-    status: async (agentId, tanId, at) => (await client.rpc(tanStatus, { agentId, tanId, at })).state,
-  };
   // `omp` and custom providers built on it (e.g. `omp-nilo`), from Paseo's config.
   const providers = new OmpProviders(async () => (await client.rpc(ompProviders, {})).providers);
 
@@ -145,38 +129,7 @@ export default function contribute(client: PluginClientContext) {
       },
     });
 
-  // `/tan` follows the host setting; nothing is registered until it is read, so a switched-off alias never flashes.
-  let removeTan: (() => void) | undefined;
-  const applySettings = (values: Preferences) => {
-    if (values.tan && !removeTan) removeTan = addAlias(TAN_ALIAS);
-    else if (!values.tan && removeTan) {
-      removeTan();
-      removeTan = undefined;
-    }
-  };
-  let disposed = false;
-  const readSettings = () =>
-    client.rpc(settingsRpc(preferences.id).read, {}).then(
-      result => {
-        if (disposed) return;
-        const parsed = result.status === "ready" ? preferences.schema.safeParse(result.values) : null;
-        applySettings(parsed?.success ? parsed.data : DEFAULTS);
-      },
-      (error: unknown) => console.warn("[noice-omp-slash-aliases] settings read failed", error),
-    );
-  void readSettings();
-  // Every settings save is announced; `snapshot` also fires on (re)connect. Other open clients follow.
-  const settingsEvents = client.paseo.observeEvents(["status.plugin_settings_changed"]);
-  settingsEvents.subscribe({
-    snapshot: () => void readSettings(),
-    update(message) {
-      if (message.type === "status" && message.payload.status === "plugin_settings_changed"
-        && message.payload.pluginId === PLUGIN_ID && message.payload.settingsId === preferences.id) void readSettings();
-    },
-  });
-
   const cleanups = [
-    client.addSettingsScreen({ id: "commands", title: "OMP slash commands", icon: "SquareSlash", Component: createSettingsScreen(applySettings) }),
     ...ALIASES.map(addAlias),
     client.addSlashCommand({
       name: "btw",
@@ -191,42 +144,15 @@ export default function contribute(client: PluginClientContext) {
       },
     }),
     () => openChats.stop(),
-    client.addComposerItem({ id: "next-chat-instructions", Component: createNextChatComposerItem(providers) }),
-    client.addTimelineRenderer({ kind: "tan-row", version: 1, schema: TanRowData, Component: createTanRow(tanRpc, providers) }),
     // The /btw send is plumbing, not a conversation turn: keep it out of the timeline.
-    // A /tan send becomes the tangent's row (live chats).
     client.addTimelineTransformer({
-      id: "btw-and-tan-sends",
+      id: "btw-sends",
       query: { itemType: "user_message" },
-      transform: ({ item }) => {
-        if (BTW_SEND.test(item.text)) return { items: [] };
-        const tan = TAN_SEND.exec(item.text);
-        if (!tan) return undefined;
-        const data: TanRowData = { source: "echo", work: item.text.slice(tan[0].length) };
-        return { items: [{ type: "plugin", kind: "tan-row", version: 1, data }] };
-      },
-    }),
-    // OMP's dispatch record: how reloaded chats show a tangent (and live ones at the next turn, when it was busy).
-    client.addTimelineTransformer({
-      id: "tan-dispatch-record",
-      query: { itemType: "tool_call" },
-      transform: ({ item }) => {
-        if (item.name !== TAN_DISPATCH_RECORD) return undefined;
-        const details = item.metadata?.details;
-        if (typeof details !== "object" || details === null) return undefined;
-        const work = "work" in details && typeof details.work === "string" ? details.work : undefined;
-        const file = "sessionFile" in details && typeof details.sessionFile === "string" ? details.sessionFile : "";
-        const tanId = /(Tan-[A-Za-z0-9]+)\.jsonl$/.exec(file)?.[1];
-        const data: TanRowData = { source: "dispatch", ...(tanId ? { tanId } : {}), ...(work ? { work } : {}) };
-        return { items: [{ type: "plugin", kind: "tan-row", version: 1, data }] };
-      },
+      transform: ({ item }) => (BTW_SEND.test(item.text) ? { items: [] } : undefined),
     }),
   ];
 
   return () => {
-    disposed = true;
-    void settingsEvents.release().catch(() => {});
-    removeTan?.();
     cleanups.forEach(cleanup => cleanup());
     unsubscribe();
     if (pillTimer) clearInterval(pillTimer);
