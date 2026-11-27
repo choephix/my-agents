@@ -2,7 +2,9 @@ Lets an agent offer clickable answers in its replies. A link written `[label](<@
 
 ## Turning it on for agents
 
-The plugin only draws and handles the links; agents write them when their system prompt tells them to. Put the text below in **Settings → Host → Orchestration → System prompt** (`daemon.appendSystemPrompt` in the daemon's `config.json`). Paseo adds it to every agent it launches, so existing chats get it the next time they are opened or reloaded.
+While the plugin is enabled, its server entry (`index.server.ts`) registers an `agent.open.before` hook that appends the Choices instructions below via `appendSystemPrompt` on every interactive agent session open. Background agents (`request.background`) and history opens (`purpose: "history"`) are skipped.
+
+No manual host prompt configuration is needed (if you previously pasted this text into **Settings → Host → Tools & prompts** / `daemon.appendSystemPrompt`, you can remove it). Enabling, disabling, or reloading the plugin updates open sessions automatically before their next idle prompt without interrupting running turns.
 
 ```text
 Choices: a link written [label](<@prompt>) in your reply is a choice. Clicking it toggles its prompt as a line in the user's message box to edit and send (multiple choices can be picked); it never sends. The label is the answer in full: everything the user needs to decide, as they only read labels. The prompt is a key: a short sentence or fragment, in the user's voice, that tells you which choice of which question was picked, since you will read the full label back in your own previous message. Plain spaces inside the angle brackets. Put choices inline in a sentence only when every label is a word: Use [tabs](<@Use tabs>) or [spaces](<@Use spaces>)? Otherwise write the question, then its choices as a bullet list, one per bullet:
@@ -36,7 +38,7 @@ The padding is the same in every state, so text never shifts. Inline `` `code` `
 ## Limits
 
 - **Web and desktop app only.** The iOS and Android apps show choices as ordinary links, and tapping one does nothing useful: plugins can't reach link taps there.
-- **Requires Paseo 0.17+ (`client.composers`).** Reading and writing the message box uses Paseo's official composer API (matched to the chat's agent in split panes, falling back to `{ focused: true }`), with no DOM layout reads or textarea setter hacks.
+- **Requires Paseo 0.17.1+ (`client.composers` and `agent.open.before` `appendSystemPrompt`).** Reading and writing the message box uses Paseo's official composer API (matched to the chat's agent in split panes, falling back to `{ focused: true }`), with no DOM layout reads or textarea setter hacks. Automatic prompt injection for Codex sessions requires Paseo 0.17.5+ (and Codex 0.121.0+ to update existing threads). Paseo's ACP adapter does not send system instructions to ACP providers.
 - **Settling only sees what's on screen.** A long chat may not keep every message in the page; a reply whose later messages aren't loaded shows as open until they are.
 - **Choices in embedded memos.** `noice-chat-embeds` draws a reply's `![[note.md]]` as a card with the file's Markdown; choices in that card, and in a memo embedded inside it, work as in the reply itself, with the same picked and settled states. A folded card hides the choices below its fold until you click the card to expand it; clicking a choice never folds or expands the card. Checked 2026-11-19 in the web app (Chromium and WebKit) with picks from two questions in one memo, one in a nested memo, and a sent message settling them.
 
