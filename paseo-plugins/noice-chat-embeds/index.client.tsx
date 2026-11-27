@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { Platform, Text } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import { AGENT_CARD_KIND, agentCardSchema, createAgentCard } from "./client/agent-card";
+import { openAgentInput } from "./client/agent-link";
 import { EmbedCard, embedCardSchema, SvgBlockCard, svgBlockSchema } from "./client/card";
 import { MarkdownChunk, markdownSchema } from "./client/markdown";
 import { MATH_HINT, markMath } from "./client/math";
@@ -15,11 +16,13 @@ import { installStyles, SWATCHES } from "./client/web";
 import { DEFAULTS, type Preferences, preferences } from "./shared/preferences";
 
 /** Timeline rows and page clicks have no navigation; agent cards and links open their chat through this screen. */
-function OpenAgent({ navigation, params, theme }: PluginScreenProps) {
+function OpenAgent({ host, navigation, params, theme }: PluginScreenProps) {
   const { serverId, agentId } = params;
   useEffect(() => {
-    if (agentId) navigation?.openAgent({ agentId, serverId });
-  }, [navigation, serverId, agentId]);
+    if (agentId && navigation) {
+      navigation.openAgent(openAgentInput({ agentId, serverId }, host.id, navigation.supportsFocusHost));
+    }
+  }, [host.id, navigation, serverId, agentId]);
   return (
     <Text style={{ color: theme.colors.foregroundMuted, padding: 16 }}>
       {navigation ? "Opening the chat…" : "This Paseo client cannot open chats from plugins."}

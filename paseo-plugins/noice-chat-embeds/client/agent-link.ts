@@ -22,3 +22,20 @@ export function parseAgentLink(href: string): AgentLink | null {
   const agentId = decode(match[2]);
   return serverId && agentId ? { serverId, agentId } : null;
 }
+
+/**
+ * Navigation input for opening a chat tab. Passes `focusHost: true` only for cross-host links on
+ * clients that support it (Paseo 0.17.1+), so same-host clicks preserve sidebar filters.
+ */
+export function openAgentInput(
+  target: { agentId: string; serverId?: string },
+  currentHostId: string,
+  supportsFocusHost?: boolean,
+): { agentId: string; serverId?: string; focusHost?: boolean } {
+  const crossHost = Boolean(target.serverId && target.serverId !== currentHostId);
+  return {
+    agentId: target.agentId,
+    serverId: target.serverId,
+    ...(crossHost && supportsFocusHost ? { focusHost: true } : {}),
+  };
+}

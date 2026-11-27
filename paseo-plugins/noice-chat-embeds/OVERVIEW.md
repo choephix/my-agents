@@ -84,10 +84,9 @@ and copying gives the text without the square. Clicking a square shows the colou
 - Swatches show once the reply finishes, like issue links. Desktop and web app only: the phone app
   drops SVG images from messages, so phones show plain hexes.
 - A square can end one line while its hex starts the next.
-- Like any reply this plugin changes (issue links, embeds), a reply with a swatch loses Paseo's
-  turn footer (duration, copy-turn and fork buttons): Paseo only treats its own message rows as a
-  turn's reply. By the same rule, Paseo's code would not fold that turn under **Collapse turns**
-  (not tried).
+- On Paseo 0.17.5 and later, transformed replies (embeds, issue links, swatches, formulas) preserve
+  Paseo's turn footer (duration/stats, Copy, and Fork). Older Paseo versions dropped the turn footer
+  on plugin-replaced assistant rows.
 
 ## SVG code blocks
 
@@ -122,7 +121,8 @@ In a finished reply this plugin draws formulas with KaTeX as MathML, in the syst
 - While the reply streams, TeX shows as Paseo draws it; it turns into formulas once the reply ends.
   Desktop and web app only; phones keep the text.
 - Copying a formula gives MathML's text, not the TeX.
-- As with swatches, a reply with a formula loses Paseo's turn footer.
+- On Paseo 0.17.5 and later, a reply with a formula preserves Paseo's turn footer (older Paseo
+  versions dropped it on transformed replies).
 
 How: the transformer moves each formula into an inline code span (which Markdown keeps verbatim)
 led by an invisible marker; the Markdown row then fills those spans with KaTeX's MathML. Paseo's
@@ -167,8 +167,10 @@ Only that exact link form is handled, with or without a trailing slash. Every ot
 other `app.paseo.sh` paths and links with a query or `#` part, behaves as before. Ctrl, Cmd, Shift
 and Alt clicks and middle clicks are not touched either. It works in the desktop and web apps: the
 plugin watches clicks on the page, which the iOS and Android apps do not have, so links there behave
-as before. The link's server ID is passed to Paseo's navigation, so a link to a chat on another
-connected host should open there (not tested with a second host).
+as before. The link's server ID is passed to Paseo's navigation; when the link targets another host and the
+client supports `focusHost` (Paseo 0.17.1+), `focusHost: true` is passed so the sidebar switches to
+the destination host, while same-host clicks omit `focusHost` to preserve sidebar filters (not
+tested with a second host).
 
 This was the separate plugin `noice-chat-go-to-agent-links` (earlier `agent-links`) until
 2026-10-29. It had no saved settings.
