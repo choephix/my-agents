@@ -17,6 +17,13 @@ export default function contribute(client: PluginClientContext) {
         openScreen({ screenId: SCREEN_ID });
       },
     }),
+    client.onNotificationOpen(({ event, openScreen }) => {
+      const card = typeof event.data?.cardId === "string" ? event.data.cardId : undefined;
+      openScreen({
+        screenId: SCREEN_ID,
+        params: card ? { card, nonce: String(Date.now()) } : undefined,
+      });
+    }),
   ];
   return () => {
     for (const cleanup of cleanups) void cleanup();

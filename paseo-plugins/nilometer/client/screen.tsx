@@ -1,12 +1,12 @@
 import type { PluginScreenProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, ScrollView, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Dimensions, type LayoutChangeEvent, Pressable, RefreshControl, Text, View } from "react-native";
-import { type Desk, type DeskCard, type Kind, type Priority, PRIORITIES } from "../shared/desk";
-import { age, Card, type CardScene } from "./card";
+import { type Desk, type DeskCard, type Kind, type Priority, PRIORITIES, SCREEN_ID } from "../shared/desk";
+import { age, Card, CardModal, type CardScene } from "./card";
 import { type Palette, paletteOf, TYPE } from "./palette";
 import { refresh, useDesk } from "./store";
-export const SCREEN_ID = "desk";
+export { SCREEN_ID };
 
 const PRIORITY_RANK: Record<Priority, number> = { blocking: 0, revisit: 1, whenever: 2 };
 const VIEWS: { kind: Kind; label: string }[] = [
@@ -140,13 +140,15 @@ function Tab({ label, count, active, onPress, c }: { label: string; count: numbe
   );
 }
 
-export function DeskScreen({ theme, layout, navigation }: PluginScreenProps) {
+export function DeskScreen({ theme, layout, navigation, params }: PluginScreenProps) {
   const c = useMemo(() => paletteOf(theme), [theme]);
   const { desk, error, loading, at } = useDesk();
   const [view, setView] = useState<Kind>(lastView);
   const [priority, setPriority] = useState<Priority | null>(lastPriority);
   const [folded, setFolded] = useState(() => new Set(lastFolded));
   const [showSettled, setShowSettled] = useState(lastSettled);
+  const [linkedCardName, setLinkedCardName] = useState<string | null>(null);
+  const handledLink = useRef<string | null>(null);
   const compact = layout.compact;
   // The window is at least as wide as the screen, so it is a safe first guess before layout.
   const [narrow, setNarrow] = useState(() => Dimensions.get("window").width < BOARD_MIN);
@@ -154,6 +156,27 @@ export function DeskScreen({ theme, layout, navigation }: PluginScreenProps) {
   const vertical = compact || narrow;
   const touch = vertical || layout.platform !== "web";
   const gutter = vertical ? 12 : 16;
+
+  useEffect(() => {
+    const card = params.card;
+    if (!card) return;
+    const token = `${card}:${params.nonce ?? ""}`;
+    if (handledLink.current === token) return;
+    handledLink.current = token;
+    setLinkedCardName(card);
+    void refresh();
+  }, [params.card, params.nonce]);
+
+  const linkedCard = useMemo(
+    () => (desk && linkedCardName ? desk.inbox.find((card) => card.name === linkedCardName) ?? desk.doing.find((card) => card.name === linkedCardName) ?? null : null),
+    [desk, linkedCardName],
+  );
+
+  useEffect(() => {
+    if (!linkedCard) return;
+    lastView = linkedCard.kind;
+    setView(linkedCard.kind);
+  }, [linkedCard]);
 
   if (!desk) {
     return (
@@ -268,6 +291,17 @@ export function DeskScreen({ theme, layout, navigation }: PluginScreenProps) {
     </View>
   ) : null;
 
+  const linkedModal = linkedCard ? (
+    <CardModal
+      card={linkedCard}
+      scene={scene}
+      open
+      onOpenChange={(isOpen) => {
+        if (!isOpen) setLinkedCardName(null);
+      }}
+    />
+  ) : null;
+
   if (vertical) {
     return (
       <View style={{ flex: 1, backgroundColor: c.s0 }} onLayout={onLayout}>
@@ -287,6 +321,7 @@ export function DeskScreen({ theme, layout, navigation }: PluginScreenProps) {
             ))}
           </View>
         </ScrollView>
+        {linkedModal}
       </View>
     );
   }
@@ -306,6 +341,7 @@ export function DeskScreen({ theme, layout, navigation }: PluginScreenProps) {
           </View>
         ))}
       </ScrollView>
+      {linkedModal}
     </View>
   );
 }

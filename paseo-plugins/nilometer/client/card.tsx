@@ -215,7 +215,7 @@ function Section({ label, c, children }: { label: string; c: Palette; children: 
 }
 
 /** The whole card in Paseo's modal: a centred dialog on wide layouts, a sheet on compact ones. */
-function CardModal({ card, scene, open, onOpenChange }: { card: DeskCard; scene: CardScene; open: boolean; onOpenChange(open: boolean): void }) {
+export function CardModal({ card, scene, open, onOpenChange }: { card: DeskCard; scene: CardScene; open: boolean; onOpenChange(open: boolean): void }) {
   const { desk, c } = scene;
   const state = stateOf(card);
   const { doing, face, nowLine, lead, rest, shown } = shownOf(card);

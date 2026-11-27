@@ -25,8 +25,19 @@ Writes need no token: Mainframe's `/api/inbox` is open on the local network. The
 - `POST /api/inbox/<name>/star` with `{}` to toggle the star;
 - `POST /api/inbox/<name>/settle` with `{outcome?}`.
 
+## Notifications
+
+The server watches Mainframe's open inbox directory (`$MAINFRAME_DESK_DIR/inbox/open` when set, otherwise derived from the open card paths returned by `/desk.json`) with `fs.watch` — avoiding Mainframe's `/events` SSE stream, whose subscriber count keeps Mainframe's own background pollers awake. On startup, it seeds its known set of unsettled blocking Inbox cards from `/desk.json` without notifying (and if Mainframe is down at startup, the first successful read seeds and starts watching without notifying). When a `.md` change lands in `inbox/open`, it debounces (500 ms), reads `/desk.json`, and calls `server.notifications.send` once for each newly arrived unsettled blocking Inbox card:
+
+- `title`: `Nilometer · <title>` (plain text, <= 160 chars).
+- `body`: concise summary of `blocks`, body lead and asker (<= 500 chars).
+- `key`: `nilometer-card:<name>` (dedup key).
+- `open`: `{ type: "screen", screenId: "desk", params: { card: <name> } }` and `data: { cardId: <name> }`.
+
+Tapping a notification runs `client.onNotificationOpen`, opening the Nilometer screen with `card` and refreshing the desk to open that card's dialog directly.
+
 ## Where the data comes from
 
-The plugin reads `http://127.0.0.1:7070/desk.json` from Axalon Mainframe on the daemon's machine. Mainframe owns the desk parser and GitHub snapshot; Nilometer only validates and renders the response. It reads the desk when the screen opens and when the app comes back into focus. It never polls.
+The plugin reads `http://127.0.0.1:7070/desk.json` from Axalon Mainframe on the daemon's machine. Mainframe owns the desk parser and GitHub snapshot; Nilometer only validates and renders the response. The UI reads the desk when the screen opens and when the app comes back into focus; the server reads it on startup and when `inbox/open` changes on disk. Neither polls.
 
 If Mainframe isn't running, the screen says so and offers to try again.

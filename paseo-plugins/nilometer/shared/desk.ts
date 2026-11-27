@@ -1,6 +1,8 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
+export const SCREEN_ID = "desk";
+
 // The shape returned by Axalon Mainframe's /desk.json.
 
 const person = z.object({
@@ -46,6 +48,7 @@ const inboxCard = z.object({
   ...cardFields,
   kind: z.literal("inbox"),
   status: z.string(),
+  file: z.string().nullable().optional(),
 });
 
 const doingCard = z.object({
