@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { hostFromPath, hostFromScopes, ownerFromTestId, providerFromScopes } from "../shared/identity";
+import { hostFromPath, hostFromScopes, hostFromTestId, ownerFromTestId, providerFromScopes } from "../shared/identity";
 
 const NILO_AGENT = "00000000-0000-4000-8000-000000000001";
 const CLAUDE_AGENT = "00000000-0000-4000-8000-000000000002";
@@ -25,6 +25,11 @@ describe("tier 1: data-testid owners", () => {
     expect(ownerFromTestId("model-row-omp-anthropic/claude-fable-5.1", directory)?.provider).toBe("omp");
     expect(ownerFromTestId("model-row-unknown-model", directory)).toBeUndefined();
   });
+  test("model-row profile edit buttons (Paseo 0.17.5+) pick the longest provider id prefix", () => {
+    expect(ownerFromTestId("model-edit-profile-omp-nilo-anthropic/claude-fable-5.1", directory)?.provider).toBe("omp-nilo");
+    expect(ownerFromTestId("model-edit-profiles-omp-anthropic/claude-fable-5.1", directory)?.provider).toBe("omp");
+    expect(ownerFromTestId("model-create-profile-omp-nilo-anthropic/claude-fable-5.1", directory)).toBeUndefined();
+  });
   test("picker provider rows require a provider the daemon knows", () => {
     expect(ownerFromTestId("model-provider-omp-nilo", directory)?.provider).toBe("omp-nilo");
     expect(ownerFromTestId("model-provider-search", directory)).toBeUndefined();
@@ -40,7 +45,20 @@ describe("tier 1: data-testid owners", () => {
     expect(ownerFromTestId("other-filter", directory, "Filter: Oh My Pi (nilo)")).toBeUndefined();
   });
   test("containers that merely hold glyphs are not owners", () => {
-    for (const id of ["combined-model-selector", "host-page-providers-card", "subagents-track-row-ExampleAgent", "tool-call-badge", "settings-host-section-agents"]) {
+    for (const id of [
+      "combined-model-selector",
+      "host-page-providers-card",
+      "subagents-track-row-ExampleAgent",
+      "tool-call-badge",
+      "settings-host-section-agents",
+      "agent-profile-row-prof_1",
+      "agent-profile-drawer",
+      "agent-profile-icon-trigger",
+      "agent-profile-icon-cell-default",
+      "agent-profile-model-trigger",
+      "model-profile-row-prof_1",
+      "command-center-profile-srv_1:agent_1:prof_1",
+    ]) {
       expect(ownerFromTestId(id, directory)).toBeUndefined();
     }
   });
@@ -64,10 +82,24 @@ describe("tier 1: data-testid owners", () => {
 
 describe("tier 2: component props", () => {
   test("each provider-icon consumer's prop shape resolves", () => {
-    // model-browser/schedules, terminal profiles, settings rows, agent list, import rows, sub-agent rows.
-    for (const scope of [{ provider: "omp-nilo" }, { iconKey: "omp-nilo" }, { def: { id: "omp-nilo" } }, { agent: { provider: "omp-nilo" } }, { entry: { providerId: "omp-nilo" } }, { row: { provider: "omp-nilo" } }]) {
+    // model-browser/schedules/agent-profile-glyph, terminal profiles, settings rows, agent list, import rows, sub-agent rows, agent profile rows.
+    for (const scope of [
+      { provider: "omp-nilo" },
+      { iconKey: "omp-nilo" },
+      { def: { id: "omp-nilo" } },
+      { agent: { provider: "omp-nilo" } },
+      { entry: { providerId: "omp-nilo" } },
+      { row: { provider: "omp-nilo" } },
+      { profile: { provider: "omp-nilo" } },
+    ]) {
       expect(providerFromScopes([scope], directory)).toBe("omp-nilo");
     }
+  });
+  test("agent profile glyph fallback beats an enclosing ModelBrowserRow whose profile name matches another provider label", () => {
+    expect(providerFromScopes([
+      { provider: "omp-nilo", serverId: "srv_1" },
+      { label: "Oh My Pi", leadingSlot: {} },
+    ], directory)).toBe("omp-nilo");
   });
   test("tab targets: agent, provider-native sub-agent via its parent, draft setup; never terminals", () => {
     expect(providerFromScopes([{ tab: { target: { kind: "agent", agentId: CLAUDE_AGENT } } }], directory)).toBe("claude");
@@ -89,11 +121,21 @@ describe("tier 2: component props", () => {
 });
 
 describe("host ownership", () => {
-  test("glyph owner's serverId, then an agent's serverId, then the route", () => {
+  test("glyph owner's serverId, then an agent's serverId, then test id, then the route", () => {
     expect(hostFromScopes([{}, { serverId: "other-host" }])).toBe("other-host");
     expect(hostFromScopes([{ agent: { provider: "claude", serverId: "srv_a" } }])).toBe("srv_a");
     expect(hostFromScopes([{ provider: "claude" }])).toBeUndefined();
+    expect(hostFromTestId(`agent-row-srv_example-${NILO_AGENT}`)).toBe("srv_example");
+    expect(hostFromTestId(`agent-row-title-srv_example-${NILO_AGENT}`)).toBeUndefined();
+    expect(hostFromTestId("command-center-profile-srv_1:agent_1:prof_1")).toBe("srv_1");
+    expect(hostFromTestId("command-center-thinking-srv_1:omp-nilo:high")).toBeUndefined();
     expect(hostFromPath("/settings/hosts/this-host/providers")).toBe("this-host");
+    expect(hostFromPath("/settings/hosts/this-host/agent-profiles")).toBe("this-host");
+    expect(hostFromPath("/settings/hosts/this-host/daemon")).toBe("this-host");
+    expect(hostFromPath("/settings/device-hosts/this-host")).toBe("this-host");
+    expect(hostFromPath("/settings/device-hosts/this-host/details")).toBe("this-host");
+    expect(hostFromPath("/settings/hosts")).toBeUndefined();
+    expect(hostFromPath("/settings/device-hosts")).toBeUndefined();
     expect(hostFromPath("/h/this-host/workspace/w")).toBe("this-host");
     expect(hostFromPath("/sessions")).toBeUndefined();
     expect(hostFromPath("/h/bad%E0%A4%A/workspace")).toBe("bad%E0%A4%A");

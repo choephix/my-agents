@@ -24,24 +24,26 @@ SVGs must be static and self-contained: no scripts, event handlers, embedded doc
 
 ## Where it applies
 
-Checked live on the hosted web app (app.paseo.sh, Paseo 0.12.0) against the 0.12.0 daemon on 2026-10-20, unless marked "code".
+Checked live on the hosted web app (app.paseo.sh, Paseo 0.12.0) against the 0.12.0 daemon on 2026-10-20, and audited against Paseo 0.17.5–0.18.0 sources (PRs #10774, #10789, #10933), unless marked "code".
 
 | Place | How the owner is found | Evidence |
 | --- | --- | --- |
 | Agent tabs | `workspace-tab-agent_<agentId>` → agent's provider | live |
 | Composer model trigger | component props (`provider`) | live |
 | Model picker: header, provider list, model rows | `model-provider-<id>`, `model-row-<provider>-<model>` (longest known id, so `omp-nilo` ≠ `omp`), header via props | live |
+| Model picker: profile rows & model-row profile badges (0.17.5+) | `model-profile-row-<id>` via `AgentProfileGlyph` fallback props (`provider`, `serverId`); `model-edit-profile(s)-<provider>-<model>` (tier 1 prefix + props). Profiles with a custom Lucide icon stay untouched | code |
 | Sub-agent strip rows | props (`row.provider`) | live |
 | History (`/sessions`) rows | `agent-row-<serverId>-<agentId>` | live (was broken before this review) |
 | Command Center model choices | `command-center-model-<host>:<provider>:…` | live |
-| Settings → Providers list | props (`def.id`) | live (Color and Mono) |
+| Settings → Providers list | props (`provider`, `def.id`) | live (Color and Mono) |
+| Settings → Agent profiles: roster rows, runtime model column, inspector drawer, appearance picker default cell, model trigger (0.17.5+) | `AgentProfileGlyph` fallback props (`provider`, `serverId`, `profile.provider`); custom Lucide profile icons stay untouched | code |
 | Add-provider catalog tiles | `provider-catalog-tile-<id>` | live (none mapped) |
 | Schedule rows and schedule form | props (`provider`) | live (resolve; no mapped schedule) / code |
 | Import-session rows and provider filter | props; filter trigger by its exact `Filter: <label>` | live |
 | Provider-native sub-agent tabs, draft tabs | props (tab target → parent agent / draft setup) | code |
 | Terminal-profile glyphs (`iconKey`) | props | live (none mapped) |
 
-Not provider glyphs, left alone: sidebar workspace rows (project favicons and status dots), the Bot in sub-agent tool-call badges, Settings → Agents nav icon, PR/check badges, the context meter. Native phone apps cannot be changed by a web plugin; a phone *browser* running the web app works.
+Not provider glyphs, left alone: sidebar workspace rows (project favicons and status dots), the Bot in sub-agent tool-call badges, Settings → Tools (was Agents) nav icon, PR/check badges, the context meter, custom Lucide icons chosen on Agent profiles, and Command Center profile choices (`command-center-profile-<host>:<ownerKey>:<id>`, where Paseo 0.17.5–0.18.0 passes only `icon`/`color` to `AgentProfileGlyph` and draws a generic Lucide star when no custom icon is set; `hostFromTestId` already extracts `<host>` if Paseo adds provider fallback there later). Native phone apps cannot be changed by a web plugin; a phone *browser* running the web app works.
 
 ## How it works
 
@@ -49,8 +51,8 @@ Paseo has no icon-override API in 0.11.4 or 0.12.0 (only plugin-registered provi
 
 1. **Glyph shape filter**: a square `<svg>` ≤ 64 px that is either one of Paseo's provider marks (no Lucide class) or Lucide `bot` / `package-plus` (Paseo's fallbacks). Other Lucide icons are skipped without further work.
 2. **Owner, tier 1 — `data-testid`** of the nearest test-id ancestor (table above). Paseo's e2e tests rely on these ids, so they are the most stable hook; several include the host id.
-3. **Owner, tier 2 — React props** of the components above the glyph (`provider`, `iconKey`, `def.id`, `agent.provider`, `row.provider`, tab targets …), read from React's `__reactFiber$` node metadata, read-only. Needed because the composer trigger, picker header, settings rows, sub-agent rows and schedules expose no provider id in the DOM. All prop names were checked identical in the 0.11.4 and 0.12.0 sources.
-4. **Host check**: the glyph's host (test id, `serverId`/`agent.serverId` prop, else `/h/<id>` or `/settings/hosts/<id>` route) must equal the host the mappings belong to, so equal provider ids on another host are not repainted.
+3. **Owner, tier 2 — React props** of the components above the glyph (`provider`, `iconKey`, `def.id`, `agent.provider`, `row.provider`, `profile.provider`, tab targets …), read from React's `__reactFiber$` node metadata, read-only. Needed because the composer trigger, picker header, settings rows, agent profile glyphs, sub-agent rows and schedules expose no provider id in the DOM. Prop names were verified across Paseo 0.11.4, 0.12.0, and 0.17.5–0.18.0 sources.
+4. **Host check**: the glyph's host (test id, `serverId`/`agent.serverId` prop, else `/h/<id>`, `/settings/hosts/<id>` or `/settings/device-hosts/<id>` route; `/settings/hosts` stays host-less) must equal the host the mappings belong to, so equal provider ids on another host are not repainted.
 5. Matched SVGs get two data attributes; a scoped stylesheet paints the image (or mask) and hides only the SVG's children. React keeps owning the element; removing a mapping or disabling the plugin removes the attributes and stylesheet.
 
 Agent → provider comes from the official SDK: `agents.list` when the window starts, then a one-off `agents.ref(id).refresh()` (0.5 ms on the daemon, 2.6 KB) for an agent whose tab shows up later, e.g. one created after the page loaded. History rows of archived agents need no lookup; their row props carry the provider. Provider ids and labels come from `providers.snapshot()` at start and again whenever the settings screen opens. Settings are read at start, whenever the daemon announces a save (`observeEvents(["status.plugin_settings_changed"])`; its snapshot also fires after a reconnect), and on window focus as a fallback. Overlapping requests share one read.

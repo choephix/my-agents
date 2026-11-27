@@ -30,6 +30,13 @@ function agentProvider(directory: Directory, agentId: string): string | undefine
   return provider;
 }
 
+/** Longest known provider id prefix before a `-` separator (`omp-nilo` wins over `omp`). */
+function providerPrefix(rest: string, providers: ReadonlySet<string>): string | undefined {
+  let provider: string | undefined;
+  for (const id of providers) if (rest.startsWith(`${id}-`) && id.length > (provider?.length ?? 0)) provider = id;
+  return provider;
+}
+
 /** Tier 1. Returns undefined when the id is not a provider-glyph owner or names nothing known. */
 export function ownerFromTestId(testId: string, directory: Directory, label?: string | null): Owner | undefined {
   let provider: string | undefined;
@@ -44,12 +51,25 @@ export function ownerFromTestId(testId: string, directory: Directory, label?: st
   } else if (testId.startsWith("provider-catalog-tile-")) provider = testId.slice("provider-catalog-tile-".length);
   else if (testId.startsWith("model-row-")) {
     // `model-row-<provider>-<model>`: ids may contain dashes, so take the longest known provider prefix.
-    const rest = testId.slice("model-row-".length);
-    for (const id of directory.providers) if (rest.startsWith(`${id}-`) && id.length > (provider?.length ?? 0)) provider = id;
+    provider = providerPrefix(testId.slice("model-row-".length), directory.providers);
+  } else if (testId.startsWith("model-edit-profile-")) {
+    // `model-edit-profile-<provider>-<model>`: single-profile action button on a model picker row (Paseo 0.17.5+).
+    provider = providerPrefix(testId.slice("model-edit-profile-".length), directory.providers);
+  } else if (testId.startsWith("model-edit-profiles-")) {
+    // `model-edit-profiles-<provider>-<model>`: multi-profile action button on a model picker row (Paseo 0.17.5+).
+    provider = providerPrefix(testId.slice("model-edit-profiles-".length), directory.providers);
   } else if (testId === "import-session-filter-trigger" && label?.startsWith("Filter: ")) {
     provider = directory.labels.get(label.slice("Filter: ".length)) || undefined;
   }
   return provider ? { provider, host } : undefined;
+}
+
+/** Host embedded in a test id even when the provider comes from Tier 2 props (archived rows, Command Center profiles). */
+export function hostFromTestId(testId: string): string | undefined {
+  let match: RegExpExecArray | null;
+  if ((match = agentRow.exec(testId))) return match[1];
+  if ((match = /^command-center-(?:model|profile)-([^:]+):/.exec(testId))) return match[1];
+  return undefined;
 }
 
 interface TabTarget { kind?: string; agentId?: string; parentAgentId?: string; setup?: { provider?: string } }
@@ -63,6 +83,7 @@ export interface IconScope {
   agent?: { provider?: unknown; serverId?: unknown };
   entry?: { providerId?: unknown };
   row?: { provider?: unknown };
+  profile?: { provider?: unknown };
   tab?: { target?: TabTarget };
   item?: { target?: TabTarget };
   label?: unknown;
@@ -78,7 +99,8 @@ export function providerFromScopes(scopes: readonly IconScope[], directory: Dire
     // Combobox options (import-session provider filter) carry only the visible label.
     const labelled = props.leadingSlot && typeof props.label === "string" ? directory.labels.get(props.label) : undefined;
     const direct = labelled || (text(props.provider) ?? text(props.iconKey) ?? text(props.def?.id)
-      ?? text(props.agent?.provider) ?? text(props.entry?.providerId) ?? text(props.row?.provider));
+      ?? text(props.agent?.provider) ?? text(props.entry?.providerId) ?? text(props.row?.provider)
+      ?? text(props.profile?.provider));
     if (direct) return direct;
     const target = props.tab?.target ?? props.item?.target;
     if (target?.kind === "agent" && target.agentId) return agentProvider(directory, target.agentId);
@@ -97,9 +119,9 @@ export function hostFromScopes(scopes: readonly IconScope[]): string | undefined
   return undefined;
 }
 
-/** Host-scoped routes: `/h/<serverId>/…` and `/settings/hosts/<serverId>/…`. */
+/** Host-scoped routes: `/h/<serverId>/…`, `/settings/hosts/<serverId>/…`, and `/settings/device-hosts/<serverId>` (Paseo 0.17.6+). */
 export function hostFromPath(pathname: string): string | undefined {
-  const route = /^\/(?:h|settings\/hosts)\/([^/]+)(?:\/|$)/.exec(pathname);
+  const route = /^\/(?:h|settings\/(?:device-)?hosts)\/([^/]+)(?:\/|$)/.exec(pathname);
   if (!route) return undefined;
   try { return decodeURIComponent(route[1]); } catch { return route[1]; }
 }

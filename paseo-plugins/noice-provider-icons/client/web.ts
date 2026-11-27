@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import type { Preferences } from "../shared/preferences";
 import { MAX_IMAGE_BYTES, resolveMapping, validateImage } from "../shared/images";
-import { hostFromPath, hostFromScopes, ownerFromTestId, providerFromScopes, type Directory, type IconScope } from "../shared/identity";
+import { hostFromPath, hostFromScopes, hostFromTestId, ownerFromTestId, providerFromScopes, type Directory, type IconScope } from "../shared/identity";
 
 // Web-only DOM interop, deliberately outside the shared/native modules.
 declare const location: { pathname: string };
@@ -131,7 +131,8 @@ export function startIcons(missing?: (agentId: string) => void) {
 
   function ownerOf(svg: WebNode): { provider?: string; host?: string } {
     const tagged = svg.closest("[data-testid]");
-    const tier1 = tagged ? ownerFromTestId(tagged.getAttribute("data-testid") ?? "", directory, tagged.getAttribute("aria-label")) : undefined;
+    const testId = tagged?.getAttribute("data-testid") ?? "";
+    const tier1 = tagged ? ownerFromTestId(testId, directory, tagged.getAttribute("aria-label")) : undefined;
     if (tier1?.host) return tier1;
     // A test id that names an unmapped provider decides the result; skip the fiber walk.
     if (tier1?.provider && !resolveMapping(values.mappings, tier1.provider)) return tier1;
@@ -147,7 +148,7 @@ export function startIcons(missing?: (agentId: string) => void) {
     }
     return {
       provider: tier1?.provider ?? providerFromScopes(scopes, directory),
-      host: hostFromScopes(scopes) ?? hostFromPath(location.pathname),
+      host: hostFromScopes(scopes) ?? (tagged ? hostFromTestId(testId) : undefined) ?? hostFromPath(location.pathname),
     };
   }
 
