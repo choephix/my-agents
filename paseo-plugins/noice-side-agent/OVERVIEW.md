@@ -342,7 +342,7 @@ later streamed normally.
   starts. Seen live: unrelated OMP agents logged `refresh`/`resume` opens after a reload.
   An agent being created in the same instant as a reload failed once with
   "Session … not found" (OMP resumed a session file not yet written).
-- Paseo SDK **0.14.0** (`@getpaseo/plugin`, `@getpaseo/client`) in this
+- Paseo SDK **0.18.0** (`@getpaseo/plugin`, `@getpaseo/client`) in this
   folder's own `node_modules` (`npm install`); requires Paseo ≥ 0.14.0.
   `npm run typecheck` and `npm test` run from this folder.
 
