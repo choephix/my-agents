@@ -8,7 +8,7 @@ import { z } from "zod";
 import { embedKind, isMarkdownPath, readEmbedAsset, readEmbedFile } from "../shared/preferences";
 import { cardColors } from "./card-colors";
 import { useWikiLinks } from "./markdown";
-import { embedsAsLinks, parseMessage } from "./parse";
+import { embedsAsLinks, parseMessage, type Piece, splitFolds } from "./parse";
 import { checkSvg, svgDataUri, unescapeSvg } from "./svg";
 
 export const embedCardSchema = z.object({
@@ -257,11 +257,39 @@ interface FrameProps {
   stack: readonly string[];
 }
 
+type MarkdownFrame = Omit<FrameProps, "data">;
+
 /**
- * An embedded Markdown file's text with its own embeds as nested cards. `stack` already ends with
- * this file; MAX_DEPTH files deep, embeds become plain links instead.
+ * An embedded Markdown file's text: its folds (`splitFolds`) drawn as folds, the text between them
+ * as runs. `foldKey` keys the folds' open state, which outlives remounts.
  */
-function EmbeddedMarkdown({ text, ...frame }: Omit<FrameProps, "data"> & { text: string }) {
+function EmbeddedMarkdown({ text, foldKey, ...frame }: MarkdownFrame & { text: string; foldKey: string }) {
+  const pieces = useMemo(() => splitFolds(text), [text]);
+  return (
+    <>
+      {pieces.map((piece, index) => {
+        // Paseo's Markdown drops a run's outer paragraph margins; folds in a row sit close, like list items.
+        const previous = pieces[index - 1];
+        const gap = !previous ? 0 : previous.kind === "fold" && piece.kind === "fold" ? 6 : 12;
+        return (
+          <View key={index} style={{ marginTop: gap }}>
+            {piece.kind === "fold" ? (
+              <Fold {...frame} fold={piece} foldKey={`${foldKey}\nfold\n${index}`} />
+            ) : (
+              <MarkdownRun {...frame} text={piece.text} />
+            )}
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * A run of an embedded Markdown file's text with its own embeds as nested cards. `stack` already
+ * ends with this file; MAX_DEPTH files deep, embeds become plain links instead.
+ */
+function MarkdownRun({ text, ...frame }: MarkdownFrame & { text: string }) {
   const deep = frame.stack.length >= MAX_DEPTH;
   const segments = useMemo(() => (deep ? null : parseMessage(text)), [text, deep]);
   const flat = useMemo(() => (deep ? embedsAsLinks(text) : ""), [text, deep]);
@@ -276,6 +304,40 @@ function EmbeddedMarkdown({ text, ...frame }: Omit<FrameProps, "data"> & { text:
           <LinkedMarkdown key={index} agentId={frame.agentId} from={from} text={segment.kind === "markdown" ? segment.text : segment.kind === "agent" ? segment.url : segment.source} />
         ))}
     </>
+  );
+}
+
+/** A fold: its summary row, and its body while open. Whether it was flipped outlives remounts (useToggle). */
+function Fold({ fold, foldKey, ...frame }: MarkdownFrame & { fold: Extract<Piece, { kind: "fold" }>; foldKey: string }) {
+  const [flipped, flip] = useToggle(foldKey);
+  const open = fold.open !== flipped;
+  const { colors } = frame.theme;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={(event) => {
+          // A link in the summary takes the press, as in a browser's <summary>: it opens, the fold stays.
+          // On web the link's click bubbles up to this row too.
+          const target = event.nativeEvent.target as unknown as { closest?(selector: string): unknown } | null;
+          if (Platform.OS === "web" && target?.closest?.("a")) return;
+          flip();
+        }}
+        // Web draws the row as a <button>, which centres its text.
+        style={{ flexDirection: "row", alignItems: "baseline", gap: 6, ...({ textAlign: "left" } as object) }}
+      >
+        <Text style={{ color: colors.foregroundMuted, fontFamily: MONO, fontSize: 12 }}>{open ? "▾" : "▸"}</Text>
+        <View style={{ flex: 1 }}>
+          <LinkedMarkdown text={fold.summary || "Details"} agentId={frame.agentId} from={frame.stack.at(-1)} />
+        </View>
+      </Pressable>
+      {open ? (
+        <View style={{ marginTop: 4, marginLeft: 4, paddingLeft: 9, borderLeftWidth: 1, borderLeftColor: colors.border }}>
+          <EmbeddedMarkdown {...frame} text={fold.body} foldKey={foldKey} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -336,7 +398,7 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
             contentContainerStyle={{ paddingHorizontal: 9, paddingBottom: 8 }}
           >
             {isMarkdownPath(data.path) || isMarkdownPath(ok.path) ? (
-              <EmbeddedMarkdown text={ok.text} agentId={agentId} theme={theme} bodyHeight={bodyHeight} stack={[...stack, ok.path]} />
+              <EmbeddedMarkdown text={ok.text} agentId={agentId} theme={theme} bodyHeight={bodyHeight} stack={[...stack, ok.path]} foldKey={stateKey} />
             ) : (
               <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: CODE_SIZE, lineHeight: 17 }}>
                 {ok.text}

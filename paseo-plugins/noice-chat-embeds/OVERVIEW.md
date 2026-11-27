@@ -20,6 +20,17 @@ Embeds inside an embedded Markdown file show as cards inside its card, as in omp
 
 The plugin is enabled by default, and one switch covers every embed kind below, colour swatches included. Use **⌘K → Toggle file embeds** (or Ctrl+K on Windows and Linux) for a quick switch. The same setting is available at **Settings → Plugins → noice-chat-embeds → File embeds**. Turning it off leaves native Paseo message rendering untouched. Opening Paseo tab links in place (last section) has its own switch next to it.
 
+## Folds
+
+An embedded Markdown file can hold folds, written as the slip-box desk reads them: `<details>` (or `<details open>`), then `<summary>The line you click</summary>` as the first non-blank line after it (or on the `<details>` line itself), then the body, then `</details>`, each tag on a line of its own, at most three spaces in, outside fenced code. Tags pair as nested; a tag without its partner stays text as written. A fold shows as one line, a small muted ▸ and its summary (inline Markdown; "Details" when there is none). A click opens its body behind a thin rule on the left and turns the ▸ into ▾; another click closes it. A fold written `<details open>` starts open. A fold's body can hold embeds and further folds. What you opened stays open when the chat scrolls the card away and back. A link inside a summary opens the link and leaves the fold as it is.
+
+Limits:
+
+- A fold in the reply's own text, outside an embed, stays as Paseo draws it: a bold line with its text open.
+- A fold indented more than three spaces (into a list item) stays open, as Paseo draws it; cutting the text there would break the list around it.
+- A fold opened inside a card that is still short (**▾ More** not pressed) can push its text under the card's fade; **▾ More** shows it.
+- The same file embedded twice in one chat shares its open folds, as it shares **▾ More**.
+
 ## Slip boxes
 
 The slip boxes are the folders the slip-box desk lists in `~/.config/slipbox-desk/settings.json`, under `boxes[].path` (a leading `~` is the home folder). The plugin has no setting of its own for them. The file is read again whenever it changes; a listed folder that doesn't exist is skipped, and a missing or broken file means no boxes. A box may be a dot-folder such as `<project>/.slipbox`.

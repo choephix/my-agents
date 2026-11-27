@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkIssueRefs, parseMessage } from "./parse";
+import { linkIssueRefs, parseMessage, splitFolds } from "./parse";
 
 describe("message embed parser", () => {
   it("extracts a complete embed and preserves surrounding markdown", () => {
@@ -83,6 +83,58 @@ describe("message embed parser", () => {
         { kind: "markdown", text: "1. Mock:\n" },
         { kind: "svg", source: '<svg viewBox="0 0 1 1">\n  <g/>\n```\n</svg>' },
         { kind: "markdown", text: "2. Next" },
+      ]);
+    });
+  });
+
+  describe("folds", () => {
+    const lines = (...rows: string[]) => rows.join("\n");
+
+    it("splits at the outermost fold and keeps a nested one in its body", () => {
+      const inner = lines("<details>", "<summary>Inner</summary>", "deep", "</details>");
+      expect(splitFolds(lines("Before", "<details>", "<summary>Outer **bold**</summary>", "", "body", inner, "</details>", "After"))).toEqual([
+        { kind: "text", text: "Before" },
+        { kind: "fold", summary: "Outer **bold**", open: false, body: lines("", "body", inner) },
+        { kind: "text", text: "After" },
+      ]);
+    });
+
+    it("leaves an unpaired open and an unpaired close as text", () => {
+      expect(splitFolds(lines("<details>", "<summary>Never closed</summary>", "text", "</details>", "</details>", "tail"))).toEqual([
+        { kind: "fold", summary: "Never closed", open: false, body: "text" },
+        { kind: "text", text: lines("</details>", "tail") },
+      ]);
+      const open = lines("<details>", "<details>", "<summary>Paired</summary>", "x", "</details>");
+      expect(splitFolds(open)).toEqual([
+        { kind: "text", text: "<details>" },
+        { kind: "fold", summary: "Paired", open: false, body: "x" },
+      ]);
+      expect(splitFolds(lines("a", "</details>"))).toEqual([{ kind: "text", text: lines("a", "</details>") }]);
+    });
+
+    it("ignores tags inside a fenced block", () => {
+      const text = lines("```md", "<details>", "<summary>Code</summary>", "</details>", "```");
+      expect(splitFolds(text)).toEqual([{ kind: "text", text }]);
+      expect(splitFolds(lines("<details>", "```", "</details>", "```", "</details>"))).toEqual([
+        { kind: "fold", summary: "", open: false, body: lines("```", "</details>", "```") },
+      ]);
+    });
+
+    it("reads a fold written open, and the one-line summary form", () => {
+      expect(splitFolds(lines("<DETAILS open>", "<summary>Shown</summary>", "x", "</details>"))).toEqual([
+        { kind: "fold", summary: "Shown", open: true, body: "x" },
+      ]);
+      expect(splitFolds(lines("<details><summary>x</summary>", "y", "</details>"))).toEqual([
+        { kind: "fold", summary: "x", open: false, body: "y" },
+      ]);
+    });
+
+    it("takes a summary only as the first non-blank line after its open", () => {
+      expect(splitFolds(lines("<details>", "", "<summary>Late</summary>", "</details>"))).toEqual([
+        { kind: "fold", summary: "Late", open: false, body: "" },
+      ]);
+      expect(splitFolds(lines("<details>", "first", "<summary>Too late</summary>", "</details>"))).toEqual([
+        { kind: "fold", summary: "", open: false, body: lines("first", "<summary>Too late</summary>") },
       ]);
     });
   });

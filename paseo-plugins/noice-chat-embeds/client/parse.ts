@@ -196,6 +196,64 @@ export function embedsAsLinks(text: string): string {
   });
 }
 
+/** A run of an embedded Markdown file: text as written, or one fold with its summary and the body under it. */
+export type Piece = { kind: "text"; text: string } | { kind: "fold"; summary: string; open: boolean; body: string };
+
+const FOLD_OPEN = /^ {0,3}<details(\s+open)?>[ \t]*(?:<summary>(.*?)<\/summary>)?\s*$/i;
+const FOLD_SUMMARY = /^ {0,3}<summary>(.*?)<\/summary>\s*$/i;
+const FOLD_CLOSE = /^ {0,3}<\/details>\s*$/i;
+
+/**
+ * Splits Markdown at its outermost folds, read as the slip-box desk reads them (slipbox-desk
+ * server/render.ts, markFolds): `<details>` or `<details open>` (optionally with
+ * `<summary>text</summary>` on its line), `<summary>text</summary>` as the first non-blank line
+ * after its open, and `</details>`, each on a line of its own outside fenced code. Opens and closes
+ * pair as nested; a fold inside a fold stays in the outer one's body. An unpaired tag, or one
+ * indented more than 3 spaces (into a list item), stays text. Blank runs between folds are dropped.
+ */
+export function splitFolds(text: string): Piece[] {
+  if (!/<\/details>/i.test(text)) return [{ kind: "text", text }];
+  const lines = text.split("\n");
+  const prose = proseLineMask(lines);
+  type Open = { at: number; open: boolean; summary?: { at: number; text: string }; waits: boolean };
+  const stack: Open[] = [];
+  const folds: Array<Open & { close: number }> = [];
+  lines.forEach((line, at) => {
+    if (!prose[at]) return;
+    const top = stack.at(-1);
+    const opened = FOLD_OPEN.exec(line);
+    const summary = FOLD_SUMMARY.exec(line);
+    if (opened) {
+      if (top) top.waits = false;
+      const inline = opened[2];
+      stack.push({ at, open: opened[1] !== undefined, ...(inline === undefined ? {} : { summary: { at, text: inline } }), waits: inline === undefined });
+    } else if (summary && top?.waits) {
+      top.summary = { at, text: summary[1]! };
+      top.waits = false;
+    } else if (FOLD_CLOSE.test(line)) {
+      const fold = stack.pop();
+      if (fold) folds.push({ ...fold, close: at });
+    } else if (top && line.trim()) top.waits = false;
+  });
+  if (!folds.length) return [{ kind: "text", text }];
+  const pieces: Piece[] = [];
+  let from = 0;
+  const pushText = (end: number) => {
+    const run = lines.slice(from, end).join("\n");
+    if (run.trim()) pieces.push({ kind: "text", text: run });
+  };
+  // Pairs nest, so in order of their opens a fold starting before `from` lies inside the last one taken.
+  for (const fold of folds.sort((a, b) => a.at - b.at)) {
+    if (fold.at < from) continue;
+    pushText(fold.at);
+    const bodyStart = (fold.summary?.at ?? fold.at) + 1;
+    pieces.push({ kind: "fold", summary: fold.summary?.text.trim() ?? "", open: fold.open, body: lines.slice(bodyStart, fold.close).join("\n") });
+    from = fold.close + 1;
+  }
+  pushText(lines.length);
+  return pieces;
+}
+
 // `#rgb`, `#rrggbb` or `#rrggbbaa` as a whole token: not after a word character, a backslash
 // escape or URL punctuation (`page#abc`, `/#fff`, `&#123;`), and not followed by more of a word.
 const HEX_COLOR = /(?<![\w#&/?=%\\])#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})(?![\w-])/gi;
