@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
+import type { PluginNotifications } from "@getpaseo/plugin/server";
 import type { ProviderEvent, ProviderSessionConfig } from "@getpaseo/plugin/server/provider";
 import {
   COUNTS_LABEL, defaultFolder, defaultName, EMOJI_LABEL, HUB_LABEL, PLUGIN_ID, PROVIDER_ID, ROLE_LABEL, THREAD_KIND, THREAD_LABEL,
@@ -42,7 +43,10 @@ export class Bots {
   /** Hub sessions can open before `load` is done; they wait for the bots file. */
   #storeLoaded: Promise<void> | undefined;
 
-  constructor(private readonly limits: () => Promise<Limits>) {}
+  constructor(
+    private readonly limits: () => Promise<Limits>,
+    private readonly notifications: PluginNotifications,
+  ) {}
 
   async load(): Promise<void> {
     this.#storeLoaded = this.store.load();
@@ -61,7 +65,7 @@ export class Bots {
     for (const thread of [...this.#active.values()].filter(thread => thread.status === "running")) {
       const agent = (await client.fetchAgent(thread.id).catch(() => null))?.agent;
       if (agent?.status === "running" || agent?.status === "initializing") continue;
-      await this.turnEnded(thread.id, thread.workspaceId, agent?.status === "error" ? "failed" : "done").catch(error => console.error(`noice-bots: finishing ${thread.id} failed`, error));
+      await this.turnEnded(thread.id, thread.workspaceId, agent?.status === "error" ? "failed" : "done", { notify: false }).catch(error => console.error(`noice-bots: finishing ${thread.id} failed`, error));
     }
     for (const bot of this.store.bots) void this.#schedule(bot.id);
     void this.sweep();
@@ -323,10 +327,13 @@ export class Bots {
     for (const thread of mine.filter(thread => thread.status === "queued").sort((a, b) => a.createdAt - b.createdAt)) {
       if (running >= maxRunning) return;
       running++;
-      await this.#start(thread).catch(error => this.#finish(thread, "failed", [
-        { role: "user", text: thread.question },
-        { role: "assistant", text: `Could not start: ${error instanceof Error ? error.message : String(error)}` },
-      ]));
+      await this.#start(thread).catch(error => {
+        const message = `Could not start: ${error instanceof Error ? error.message : String(error)}`;
+        return this.#finish(thread, "failed", [
+          { role: "user", text: thread.question },
+          { role: "assistant", text: message },
+        ], { error: message });
+      });
     }
   }
 
@@ -370,18 +377,18 @@ export class Bots {
     this.#changed(thread);
   }
 
-  async turnEnded(agentId: string, workspaceId: string | null, outcome: "done" | "failed" | "stopped"): Promise<void> {
+  async turnEnded(agentId: string, workspaceId: string | null, outcome: "done" | "failed" | "stopped", options: { notify?: boolean; error?: string } = {}): Promise<void> {
     if (!this.#known(workspaceId)) return;
     const thread = this.#active.get(agentId) ?? await this.store.thread(agentId);
     if (!thread) return;
     const page = await (await daemon()).fetchAgentTimeline(agentId, { direction: "tail", limit: 2000, projection: "projected" }).catch(() => null);
     const messages = page ? transcript(page.entries.map(entry => entry.item as AgentTimelineItem)) : await this.store.messages(agentId);
-    await this.#finish(thread, outcome, messages);
+    await this.#finish(thread, outcome, messages, options);
     // Archiving closes an open chat tab, so a thread whose chat was opened stays up; closing its tab archives it.
     if (!thread.awake) await this.#sleep(agentId);
   }
 
-  async #finish(thread: Thread, outcome: "done" | "failed" | "stopped", messages: Message[]): Promise<void> {
+  async #finish(thread: Thread, outcome: "done" | "failed" | "stopped", messages: Message[], options: { notify?: boolean; error?: string } = {}): Promise<void> {
     const first = thread.answer === "";
     thread.status = outcome;
     thread.endedAt = Date.now();
@@ -393,7 +400,30 @@ export class Bots {
     this.#active.delete(thread.id);
     await this.store.setMessages(thread, messages);
     this.#changed(thread);
+    if (options.notify !== false && (outcome === "done" || outcome === "failed") && !thread.awake && thread.unread) {
+      this.#notifyThread(thread, outcome, messages, options.error);
+    }
     void this.#schedule(thread.botId);
+  }
+
+  #notifyThread(thread: Thread, outcome: "done" | "failed", messages: readonly Message[], error?: string): void {
+    const bot = this.store.bot(thread.botId);
+    if (!bot) return;
+    const prefix = `${bot.emoji} ${bot.name}`.trim();
+    const title = clip(thread.title ? `${prefix} · ${thread.title}` : prefix, 160) || "Bot";
+    const reply = [...messages].reverse().find(message => message.role === "assistant")?.text ?? thread.answer;
+    const rawBody = outcome === "failed"
+      ? (error ? (error.startsWith("Could not start:") || error.startsWith("Failed") ? error : `Failed: ${error}`) : reply || "Thread failed.")
+      : (reply || "Finished.");
+    const body = clip(plainText(rawBody), 500) || (outcome === "failed" ? "Thread failed." : "Finished.");
+    const key = `bot-thread:${thread.id}:${thread.followUps}:${outcome}`.slice(0, 128);
+    void this.notifications.send({
+      title,
+      body,
+      key,
+      open: { type: "agent", agentId: bot.hubAgentId },
+      data: { botId: bot.id, hubId: bot.hubAgentId, threadId: thread.id },
+    }).catch(err => console.error(`noice-bots: notifying for thread ${thread.id} failed`, err));
   }
 
   /** Sleep: archiving shuts the thread's provider process down. */
@@ -609,6 +639,27 @@ export class Bots {
 }
 
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+
+const clip = (text: string, max: number): string => {
+  const trimmed = text.trim();
+  return trimmed.length > max ? `${trimmed.slice(0, max - 1).trimEnd()}…` : trimmed;
+};
+
+/** Strips Markdown syntax and collapses whitespace for plain-text notification previews. */
+function plainText(markdown: string): string {
+  return markdown
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, " $1 ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/^\s*>\s?/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~/g, "$1$2$3")
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s.,;:!?)])/g, "$1$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 function titleOf(text: string): string {
   const line = text.trim().split("\n")[0].replace(/\s+/g, " ");

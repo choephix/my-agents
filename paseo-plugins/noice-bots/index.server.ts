@@ -14,7 +14,7 @@ export default function contribute(server: PluginServerContext) {
   const bots = new Bots(async () => {
     const state = await saved.read();
     return state.status === "ready" ? state.values : { maxRunning: 4, readOnlyDays: 7, botsFolder: "~/bots" };
-  });
+  }, server.notifications);
   const loaded = bots.load().catch(error => console.error("noice-bots: loading failed", error));
   const offSettings = saved.subscribe(() => bots.settingsChanged());
   server.registerProvider(hubProvider(bots));
@@ -47,7 +47,12 @@ export default function contribute(server: PluginServerContext) {
 
   const offStart = server.addHook("agent.turn.before", async ({ agent }) => { bots.turnStarted(agent.id, agent.workspaceId); });
   const offEnd = server.addHook("agent.turn.after", async ({ agent, outcome }) => {
-    await bots.turnEnded(agent.id, agent.workspaceId, outcome.kind === "completed" ? "done" : outcome.kind === "failed" ? "failed" : "stopped");
+    await bots.turnEnded(
+      agent.id,
+      agent.workspaceId,
+      outcome.kind === "completed" ? "done" : outcome.kind === "failed" ? "failed" : "stopped",
+      { error: outcome.kind === "failed" ? outcome.error.message : undefined },
+    );
   });
   const offArchived = server.addHook("agent.archive.after", async ({ agent }) => { await bots.archived(agent.id); });
 

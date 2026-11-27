@@ -1,11 +1,12 @@
 import type { PluginButtonRegistration, PluginClientContext, PluginScreenProps } from "@getpaseo/plugin/client";
 import { useEffect } from "react";
 import { Text } from "react-native";
-import { getThread, markAllRead, openedThread, settleAllRead, settleThread, Thread, THREAD_KIND, wakeThread } from "./shared/contracts";
+import { getThread, markAllRead, openedThread, restoreHub, settleAllRead, settleThread, Thread, THREAD_KIND, wakeThread } from "./shared/contracts";
 import { BotForm } from "./client/form";
 import { createHubRows } from "./client/hub-rows";
 import { watchHubs } from "./client/hubs";
 import { hideQuestions } from "./client/questions";
+import { readThread } from "./client/reading";
 import { BotsSettings } from "./client/settings";
 import { SearchThreads, UnreadThreads } from "./client/search";
 import { createStrip } from "./client/strip";
@@ -108,6 +109,26 @@ export default function contribute(client: PluginClientContext) {
     client.addSidebarHeaderItem({ id: "bots", title: "Bots", Component: createStrip(hubs, wake) }),
     client.addTimelineRenderer({ kind: THREAD_KIND, version: 1, schema: Thread, Component: rows.ThreadRow }),
     client.addSettingsScreen({ id: "settings", title: "Bots", icon: "Bot", Component: BotsSettings }),
+    client.onNotificationOpen(async ({ event, navigation }) => {
+      const botId = typeof event.data?.botId === "string" ? event.data.botId : undefined;
+      const hubId = typeof event.data?.hubId === "string" ? event.data.hubId : undefined;
+      const threadId = typeof event.data?.threadId === "string" ? event.data.threadId : undefined;
+      if (botId) {
+        await client.rpc(restoreHub, { botId }).catch(error => console.error(`noice-bots: restoring hub for ${botId} failed`, error));
+      }
+      if (hubId) {
+        navigation.openAgent({ agentId: hubId, focusHost: true });
+      }
+      if (threadId) {
+        const live = await client.paseo.agents.ref(threadId).refresh().then(found => !!found?.agent && !found.agent.archivedAt, () => false);
+        if (live) {
+          client.rpc(getThread, { id: threadId, markRead: true }).catch(error => console.error(`noice-bots: marking ${threadId} read failed`, error));
+          navigation.openAgent({ agentId: threadId, focusHost: true });
+        } else {
+          readThread(threadId);
+        }
+      }
+    }),
   ];
   return () => {
     offHubs();

@@ -151,6 +151,19 @@ with the newest N threads under their questions (emitted as above), the old hub 
 - **Wake**: `refreshAgent` restores the archived agent with its history; the chat opens as a
   normal tab and takes follow-ups (~3 s on the lab).
 
+## Notifications
+
+When a bot thread finishes or fails, the server sends a Paseo notification (`server.notifications.send`)
+with the bot's emoji, name and thread title, a plain-text preview of the answer (or failure message),
+a per-turn dedup key (`bot-thread:<threadId>:<followUps>:<outcome>`), and a declarative open target
+pointing at the bot's hub agent (so Paseo suppresses the notification when an active visible client is
+already focused on that hub). Notifications are skipped during startup recovery of old threads, for
+stopped threads, and for threads that are `awake` (open in a tab) or already read.
+
+Tapping a notification runs `client.onNotificationOpen`: it restores the bot's hub if archived
+(`bots.restore-hub`), navigates to the hub (`focusHost: true`), and opens the thread (its live tab if
+woken since, else its 🌙 saved-copy modal, which marks it read).
+
 ## 🌙 Thread modal
 
 Pressing a finished block (or a settled line, or a thread in Unread or Search) opens the thread:
