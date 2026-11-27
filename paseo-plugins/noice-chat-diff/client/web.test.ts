@@ -77,6 +77,8 @@ const settle = () => vi.advanceTimersByTimeAsync(20);
 let stop: (() => void) | undefined;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+  // jsdom reports document.hasFocus() === false by default; simulate a focused browser tab.
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   localStorage.clear();
   document.body.innerHTML = "";
   document.head.innerHTML = `<style id="unistyles-web">
@@ -279,5 +281,83 @@ describe("blocks far off screen", () => {
     expect(rangeCount()).toBe(0);
     window.dispatchEvent(new Event("focus"));
     expect(sizes()).toEqual(colored);
+  });
+});
+
+describe("Paseo 0.18 pre-highlighted diff spans", () => {
+  /** Simulates Paseo 0.18.0's HighlightedCodeBlock output for `diff` / `patch` fences (PR #11026). */
+  function addPreHighlightedDiffBlock(language: "diff" | "patch"): HTMLElement {
+    const pre = document.createElement("div");
+    pre.setAttribute("data-paseo-markdown-tag", "pre");
+    pre.setAttribute("data-paseo-markdown-language", language);
+    const code = document.createElement("span");
+    code.setAttribute("data-paseo-markdown-tag", "code");
+    const tokens: Array<[text: string, color?: string]> = [
+      ["diff --git a/src/greet.ts b/src/greet.ts"],
+      ["--- a/src/greet.ts", "rgb(224, 108, 117)"],
+      ["+++ b/src/greet.ts", "rgb(152, 195, 121)"],
+      ["@@ -1,3 +1,3 @@ export function greet(name: string) {", "rgb(92, 99, 112)"],
+      [" const prefix = 'Hello';"],
+      ["-return `${prefix}, ${name}`;", "rgb(224, 108, 117)"],
+      ["+return `${prefix}, ${trimmed}!`;", "rgb(152, 195, 121)"],
+    ];
+    tokens.forEach(([text, color], index) => {
+      if (index > 0) code.append(Object.assign(document.createElement("span"), { textContent: "\n" }));
+      const span = document.createElement("span");
+      span.textContent = text;
+      if (color) span.style.color = color;
+      code.append(span);
+    });
+    pre.append(code);
+    document.body.append(pre);
+    return pre;
+  }
+
+  test("resets Paseo 0.18 diff/patch span colors so meta and diff colors cannot bleed through, while keeping text and highlights intact", () => {
+    const diffPre = addPreHighlightedDiffBlock("diff");
+    const patchPre = addPreHighlightedDiffBlock("patch");
+    stop = startDiffHighlighting();
+
+    const diffCode = diffPre.querySelector('[data-paseo-markdown-tag="code"]')!;
+    const patchCode = patchPre.querySelector('[data-paseo-markdown-tag="code"]')!;
+    expect(diffCode.hasAttribute("data-noice-chat-diff")).toBe(true);
+    expect(patchCode.hasAttribute("data-noice-chat-diff")).toBe(true);
+
+    const sheet = document.head.querySelector('style[data-plugin="noice-chat-diff"]')?.textContent ?? "";
+    expect(sheet).toContain("[data-noice-chat-diff] span { color: inherit !important; }");
+
+    // Highlight ranges cover headers, hunk, trailing hunk syntax, signs, changed text and word edits.
+    expect(registry.get("noice-chat-diff-header")?.size).toBe(6);
+    expect(registry.get("noice-chat-diff-hunk")?.size).toBe(2);
+    expect(registry.get("noice-chat-diff-function")?.size).toBeGreaterThanOrEqual(2);
+    expect(registry.get("noice-chat-diff-addSign-add")?.size).toBe(2);
+    expect(registry.get("noice-chat-diff-delSign-del")?.size).toBe(2);
+    expect(registry.get("noice-chat-diff-text-add")?.size).toBe(2);
+    expect(registry.get("noice-chat-diff-text-del")?.size).toBe(2);
+    expect(registry.get("noice-chat-diff-addEdit")?.size).toBe(2);
+    expect(registry.get("noice-chat-diff-delEdit")?.size).toBe(2);
+
+    // Original DOM spans and text content are untouched (copy / selection / Find keep working).
+    expect(diffCode.textContent).toContain("@@ -1,3 +1,3 @@ export function greet(name: string) {");
+    expect(diffPre.getAttribute("data-paseo-markdown-language")).toBe("diff");
+
+    // Cleanup removes the marker and stylesheet so Paseo's built-in diff span colors apply again.
+    stop();
+    stop = undefined;
+    expect(diffCode.hasAttribute("data-noice-chat-diff")).toBe(false);
+    expect(document.head.querySelector('style[data-plugin="noice-chat-diff"]')).toBeNull();
+  });
+
+  test("preserves Paseo 0.18 built-in diff span colors when CSS Custom Highlights are unavailable", () => {
+    const savedCss = globalThis.CSS;
+    Object.assign(globalThis, { CSS: undefined });
+    try {
+      addPreHighlightedDiffBlock("diff");
+      stop = startDiffHighlighting();
+      const sheet = document.head.querySelector('style[data-plugin="noice-chat-diff"]')?.textContent ?? "";
+      expect(sheet).not.toContain("color: inherit !important");
+    } finally {
+      Object.assign(globalThis, { CSS: savedCss });
+    }
   });
 });

@@ -4,11 +4,11 @@ import { diffPalette, tint, type DiffPalette, type Scheme, type Side } from "./p
 
 // Web and desktop only. Paseo renders chat code blocks as React Native Web views marked with
 // data-paseo-markdown-* attributes for its own copy-as-markdown feature (kept through the
-// react-native-enriched-markdown rewrite, PR #6973; unchanged in v0.12.0's
-// components/highlighted-code-block.tsx). This module never adds, removes or edits React-owned
-// nodes: token colors and changed-word marks use the CSS Custom Highlight API (Range objects over
-// the existing text) and diff rows are background layers on the block's inline style. The copy
-// button, text selection, Find and copy-as-markdown keep working on the untouched text.
+// react-native-enriched-markdown rewrite, PR #6973, and Paseo 0.18.0's built-in diff/patch
+// highlighting, PR #11026). This module never adds, removes or edits React-owned nodes: token
+// colors and changed-word marks use the CSS Custom Highlight API (Range objects over the existing
+// text) and diff rows are background layers on the block's inline style. The copy button, text
+// selection, Find and copy-as-markdown keep working on the untouched text.
 
 // The plugin typechecks without the DOM library; declare only what this module uses.
 interface Rect {
@@ -211,6 +211,13 @@ export function startDiffHighlighting(): () => void {
     palette = diffPalette(syntaxTheme, scheme);
     const rule = (name: string, body: string) => `[${MARK}]::highlight(${PREFIX}-${name}) { ${body} }`;
     style.textContent = [
+      // Paseo 0.18.0 (PR #11026) highlights diff/patch fences itself, wrapping `---`/`-`,
+      // `+++`/`+` and whole `@@ ... @@ <context>` lines in colored <span>s (and code-fenced mock
+      // diffs have syntax-colored <span>s). Reset descendant span colors inside marked diff blocks
+      // so Paseo's span colors don't bleed through on unhighlighted hunk-tail characters, prose or
+      // unfocused blocks. CSS Custom Highlights (ours and Chat Find) and ::selection paint on top
+      // of element color, so they stay intact; removing `data-noice-chat-diff` restores Paseo's colors.
+      ...(highlights.size > 0 ? [`[${MARK}] span { color: inherit !important; }`] : []),
       ...CONTEXT_KINDS.map((kind) => rule(kind, `color: ${palette.tokens[kind]};`)),
       ...SIDES.flatMap((side) => [
         rule(`text-${side}`, `color: ${tint(foreground, palette.lines[side])};`),
