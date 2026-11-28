@@ -22,6 +22,8 @@ Configure the folder in **Settings -> Plugins -> Slip-box**, or leave it empty t
 2. The `SLIPBOX_DIR` environment variable.
 3. The first box path in `~/.config/slipbox-desk/settings.json`.
 
+That folder is the one search and `/slip` use. The Slip file panel also knows every other box listed in `~/.config/slipbox-desk/settings.json`: a file opened from any of them resolves its `[[wiki]]` links, embeds, and backlinks inside its own box.
+
 If the folder contains a `memos/` subdirectory, the plugin scans `memos/` plus optionally `captures/`, `scraps/`, and `efforts/` (skipping `mocks/`, `attachments/`, `node_modules/`, and dot-folders such as `.revisions/` and `.git/`), and `/slip` writes new memos into `memos/` and `capture:` notes into `captures/`. Otherwise it scans and writes Markdown files directly inside the configured folder.
 
 ## Settings

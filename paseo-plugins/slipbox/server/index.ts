@@ -109,17 +109,17 @@ async function walkMarkdownFiles(
 }
 
 /**
- * On-demand, mtime/size-cached index of slips in a slip-box folder.
+ * On-demand, mtime/size-cached index of slips, one cache per slip-box folder.
  * Holds no filesystem watchers or timers while idle.
  */
 export class SlipIndex {
-  private cachedRoot: string | null = null;
-  private cache = new Map<string, CacheEntry>();
+  private cachesByRoot = new Map<string, Map<string, CacheEntry>>();
 
   async list(root: string, settings: Pick<SlipboxSettings, "includeCaptures" | "includeAgentNotes" | "includeSettled">): Promise<SlipRecord[]> {
-    if (this.cachedRoot !== root) {
-      this.cache.clear();
-      this.cachedRoot = root;
+    let cache = this.cachesByRoot.get(root);
+    if (!cache) {
+      cache = new Map();
+      this.cachesByRoot.set(root, cache);
     }
 
     const found = new Map<string, { absolutePath: string; mtimeMs: number; size: number }>();
@@ -134,15 +134,15 @@ export class SlipIndex {
       await walkMarkdownFiles(root, "", true, found);
     }
 
-    for (const key of this.cache.keys()) {
-      if (!found.has(key)) this.cache.delete(key);
+    for (const key of cache.keys()) {
+      if (!found.has(key)) cache.delete(key);
     }
 
     const records: SlipRecord[] = [];
     const reads: Promise<void>[] = [];
 
     for (const [relativePath, meta] of found) {
-      const cached = this.cache.get(relativePath);
+      const cached = cache.get(relativePath);
       if (cached && cached.mtimeMs === meta.mtimeMs && cached.size === meta.size) {
         if (settings.includeSettled || !cached.record.settled) records.push(cached.record);
         continue;
@@ -175,11 +175,11 @@ export class SlipIndex {
               mtimeMs: meta.mtimeMs,
               size: meta.size,
             };
-            this.cache.set(relativePath, { mtimeMs: meta.mtimeMs, size: meta.size, record });
+            cache.set(relativePath, { mtimeMs: meta.mtimeMs, size: meta.size, record });
             if (settings.includeSettled || !record.settled) records.push(record);
           })
           .catch(() => {
-            this.cache.delete(relativePath);
+            cache.delete(relativePath);
           }),
       );
     }
@@ -189,7 +189,6 @@ export class SlipIndex {
   }
 
   clear(): void {
-    this.cache.clear();
-    this.cachedRoot = null;
+    this.cachesByRoot.clear();
   }
 }

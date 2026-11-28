@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { resolveBoxFolder } from "./server/config";
+import { resolveBoxFolder, resolveBoxFolderForFile } from "./server/config";
 import { createSlipFile } from "./server/create";
 import { SlipIndex } from "./server/index";
 import { resolveSlipContext } from "./server/resolve";
@@ -49,9 +49,8 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(resolveSlipContextRpc, async ({ filePath, targets, embedRequests, includeBacklinks }) => {
     const current = await readSettings();
-    const resolved = await resolveBoxFolder(current.boxFolder);
     return resolveSlipContext({
-      boxFolder: resolved.folder,
+      boxFolder: await resolveBoxFolderForFile(current.boxFolder, filePath),
       filePath,
       targets,
       embedRequests,
