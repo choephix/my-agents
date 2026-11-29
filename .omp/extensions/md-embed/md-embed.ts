@@ -20,6 +20,7 @@
 // Boxes: `boxes[].path` in the slip box desk's `~/.config/slipbox-desk/settings.json`, re-read when the file changes.
 import type { Dirent } from "node:fs";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { nativeRendering } from "@oh-my-pi/pi-tui";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, normalize, relative, resolve } from "node:path";
@@ -454,15 +455,7 @@ export function transform(text: string, opts: RenderOptions, stack: readonly str
 		.join("\n");
 }
 
-export default async function mdEmbed(pi: ExtensionAPI) {
-	// Dynamic: the module is omp-internal, and a static import of a moved file fails the whole
-	// extension's load. Without it every view gets the `[!NOTE]` callout form.
-	let native: () => boolean = () => true;
-	try {
-		const state = await import("@oh-my-pi/pi-tui/native/state");
-		native = state.isNativeRendering;
-	} catch { }
-
+export default function mdEmbed(pi: ExtensionAPI) {
 	// The session's working folder: omp's process folder until a session event hands over `ctx.cwd`.
 	let cwd = process.cwd();
 	pi.on("session_start", (_event, ctx) => {
@@ -475,7 +468,7 @@ export default async function mdEmbed(pi: ExtensionAPI) {
 	pi.registerAssistantTextRenderer(({ text, streaming }) => {
 		try {
 			const source = streaming ? text.replace(OPEN_TAIL, "") : text;
-			const out = transform(source, { callouts: native(), cwd });
+			const out = transform(source, { callouts: nativeRendering(), cwd });
 			return out === text ? undefined : out;
 		} catch {
 			return undefined;
