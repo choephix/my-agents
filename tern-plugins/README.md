@@ -27,3 +27,13 @@ Switches Tern's theme by rules: the focused omp's profile, the current session, 
 ```sh
 tern plugin install github.com/choephix/my-agents/tern-plugins/theme-rules --force
 ```
+
+## [Titles](titles)
+
+Ctrl+Shift+T (or Palette › "Retitle this tab") names the focused tab after its subject, in a word or two, set apart from the session's other tabs, the way the [noice-titles Paseo plugin](../paseo-plugins/noice-titles) names agent tabs. The model sees an omp tab's recent chat, or a shell tab's last lines. Each press gives a new title, different from the last five. A `↻` before the tab's title shows the model is working (2–5 s); a toast reports the result. A name typed while it works wins.
+
+The model runs on the machine the tab's programs run on, through its `omp` (`anthropic/claude-haiku-5-5`, `@tiny` if that fails), so install it there as well as on the machine whose Tern app you use. On a PC, Ctrl+Shift+T is Tern's New tab: on its first start the plugin binds the chord to itself in that machine's `settings.json` keybinds, once; New tab stays in the palette and the tab bar's +.
+
+```sh
+tern plugin install github.com/choephix/my-agents/tern-plugins/titles --force
+```

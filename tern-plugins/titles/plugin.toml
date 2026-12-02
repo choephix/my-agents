@@ -1,0 +1,15 @@
+schema = 1
+id = "titles"
+name = "Titles"
+version = "0.1.0"
+description = "Ctrl+Shift+T retitles the focused tab with AI: its subject in a word or two, set apart from the session's other tabs."
+icon = "sparkle"
+host = "host.luau"
+window = "window.luau"
+
+# The model runs where the tab's programs run: the window half opens this block there (parked, out of sight)
+# with the request, and the block answers through a tern-titles: link back to the window.
+[[blocks]]
+id = "ask"
+title = "Titles request"
+palette = false
