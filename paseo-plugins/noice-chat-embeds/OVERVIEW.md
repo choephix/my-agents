@@ -66,6 +66,13 @@ repository (its `origin` remote; GitHub forwards `/issues/123` to the PR when it
 code, code blocks, existing links and `abc#12` stay as written; folders without a GitHub remote
 keep plain text. Links appear once the reply finishes streaming.
 
+## Broken choices
+
+A `noice-chat-choices` choice whose answer holds a `<` or `>`, such as `[label](<@a -> b>)`, would
+show as raw text: Markdown ends the link target at the first `>`. Those are escaped (`-\>`) so the
+choice renders and its prompt reads as written. A target ends at its first `>)` on the line; code
+blocks and inline code stay as written. Only replies with such a choice leave Paseo's own rendering.
+
 ## Colour swatches
 
 A hex colour, `#rgb`, `#rrggbb` or `#rrggbbaa` in any case, gets a small rounded square of that

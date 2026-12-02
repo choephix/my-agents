@@ -9,7 +9,7 @@ import { openAgentInput } from "./client/agent-link";
 import { EmbedCard, embedCardSchema, SvgBlockCard, svgBlockSchema } from "./client/card";
 import { MarkdownChunk, markdownSchema } from "./client/markdown";
 import { MATH_HINT, markMath } from "./client/math";
-import { addColorSwatches, linkIssueRefs, linkWikiLinks, parseMessage, SVG_FENCE, vaultWikiNames } from "./client/parse";
+import { addColorSwatches, escapeChoiceTargets, linkIssueRefs, linkWikiLinks, parseMessage, SVG_FENCE, vaultWikiNames } from "./client/parse";
 import { type FeatureSwitch, featureSwitch } from "./client/feature-switch";
 import { startLinkClicks } from "./client/link-clicks";
 import { installStyles, SWATCHES } from "./client/web";
@@ -163,9 +163,10 @@ export default function contribute(client: PluginClientContext) {
       // Only finished replies, and not on phones: while streaming, a ```svg block stays code and TeX stays text.
       const web = phase === "complete" && Platform.OS === "web";
       const svg = current.svgBlocks && web;
-      // Cheap checks first; most messages have no embed, wiki link, `#123`, hex colour, ```svg block or formula.
+      // Cheap checks first; most messages have no embed, wiki link, `#123`, hex colour, ```svg block, formula or broken choice.
       const hasEmbed = item.text.includes("![[");
-      const source = current.math && web && MATH_HINT.test(item.text) ? markMath(item.text) : item.text;
+      const choices = escapeChoiceTargets(item.text);
+      const source = current.math && web && MATH_HINT.test(choices) ? markMath(choices) : choices;
       // Wiki links to box names are left for the Markdown rows, which look them up in the slip boxes.
       const text = source.includes("[[") ? linkWikiLinks(source, { skipVaultNames: true }) : source;
       const hasVaultName = phase === "complete" && vaultWikiNames(text).length > 0;
@@ -175,7 +176,7 @@ export default function contribute(client: PluginClientContext) {
       const hasSvg = svg && SVG_FENCE.test(item.text);
       if (!hasEmbed && text === item.text && !hasRef && !hasHex && !hasSvg && !hasVaultName) return undefined;
       const segments = parseMessage(text, { svg });
-      // Unchanged text (half-typed or code-only embeds, unclosed ```svg, no wiki link, `#123` or hex) keeps Paseo's own rendering.
+      // Unchanged text (half-typed or code-only embeds, unclosed ```svg, no wiki link, `#123`, hex or broken choice) keeps Paseo's own rendering.
       if (!hasRef && !hasHex && !hasVaultName && segments.length === 1 && segments[0].kind === "markdown" && segments[0].text === item.text) return undefined;
       // No `id` on the rows: Paseo then uses `<source message id>/<index>`, unique across the chat.
       // Its chat list keys each row's measured height by id; the parser's per-message ids

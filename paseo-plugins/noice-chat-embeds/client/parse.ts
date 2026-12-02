@@ -131,6 +131,33 @@ export function linkIssueRefs(text: string, link: (number: string) => string): s
   });
 }
 
+// The start of a choice target, `](<@` (see noice-chat-choices).
+const CHOICE_TARGET = /\]\(<@/g;
+
+/**
+ * Escapes `<` and `>` inside choice targets, `[label](<@answer>)`, outside fenced blocks and inline code.
+ * Markdown ends an angle-bracket link target at its first `>` and drops the link when no `)` follows,
+ * so `(<@a -> b>)` shows as raw text; `(<@a -\> b>)` is a link whose answer reads `a -> b`. A target
+ * ends at its first `>)` on the line.
+ */
+export function escapeChoiceTargets(text: string): string {
+  if (!text.includes("](<@")) return text;
+  return mapProseLines(text, (line) => {
+    const code = inlineCodeSpans(line);
+    let out = "";
+    let cursor = 0;
+    for (const match of line.matchAll(CHOICE_TARGET)) {
+      const start = (match.index ?? 0) + match[0].length;
+      if (start < cursor || isInside(code, match.index ?? 0)) continue;
+      const end = line.indexOf(">)", start);
+      if (end < 0) break;
+      out += line.slice(cursor, start) + line.slice(start, end).replace(/(?<!\\)[<>]/g, "\\$&");
+      cursor = end;
+    }
+    return cursor === 0 ? line : out + line.slice(cursor);
+  });
+}
+
 const WIKILINK = /(?<![![])\[\[([^[\]\n]+?)\]\](?!\])/g;
 
 export interface WikiLinkOptions {
