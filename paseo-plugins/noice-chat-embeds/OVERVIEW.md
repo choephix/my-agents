@@ -86,8 +86,8 @@ and copying gives the text without the square. Clicking a square shows the colou
   stay plain. Text inside a Markdown link and fenced code blocks is left alone.
 - A hex of digits only (`#000`, `#123`) counts only inside inline code. In prose it stays a GitHub
   issue number (see above), so `#000` gets a swatch as `` `#000` `` and an issue link as #000.
-- Headings and table rows (any line with a `|` outside inline code) get no swatches: Paseo draws an
-  image there at full picture size instead of inline.
+- In table cells the square can't be clicked to enlarge: Paseo makes images in tables
+  non-clickable.
 - Swatches show once the reply finishes, like issue links. Desktop and web app only: the phone app
   drops SVG images from messages, so phones show plain hexes.
 - A square can end one line while its hex starts the next.
@@ -220,3 +220,5 @@ These verifier screenshots are saved under `screenshots/`:
 - `screenshots/hex-swatch-dark.webp`
 - `screenshots/hex-swatch-blocks.webp`
 - `screenshots/hex-swatch-phone.webp`
+- `screenshots/hex-swatch-table-dark.webp`
+- `screenshots/hex-swatch-table-light.webp`

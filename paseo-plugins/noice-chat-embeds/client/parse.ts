@@ -288,13 +288,11 @@ const HEX_COLOR = /(?<![\w#&/?=%\\])#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3})(?![\w-
 /**
  * Inserts `swatch(hex)` before each hex colour outside fenced blocks and Markdown links. Inside
  * inline code the swatch goes before the code span. All-digit hexes (`#000`, `#123`) count only
- * inside inline code: in prose they are GitHub issue numbers. Headings and table rows (any `|`
- * outside inline code) are skipped: Paseo draws an image there at full picture size, not inline.
+ * inside inline code: in prose they are GitHub issue numbers.
  */
 export function addColorSwatches(text: string, swatch: (hex: string) => string): string {
   return mapProseLines(text, (line) => {
     const code = inlineCodeSpans(line);
-    if (/^\s{0,3}#{1,6}\s/.test(line) || [...line.matchAll(/\|/g)].some((pipe) => !isInside(code, pipe.index ?? 0))) return line;
     const links = markdownLinkSpans(line);
     let out = "";
     let cursor = 0;

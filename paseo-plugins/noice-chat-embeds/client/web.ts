@@ -84,9 +84,15 @@ export function swatch(hex: string): string {
 }
 
 // The browser copies an image's alt text, which Markdown fills from the title: unselectable
-// swatches keep a copied `#58F287` from reading `#58F287#58F287`.
+// swatches keep a copied `#58F287` from reading `#58F287#58F287`. Paseo sizes an image inline
+// only in a paragraph; in a table cell or heading it gets the full picture style, so the
+// `!important` sizing keeps every swatch one line tall there too.
 const SWATCH_CSS = `
-img[src^="data:image/svg+xml,${encodeURIComponent(SWATCH_SVG_START)}"] { user-select: none; -webkit-user-select: none; }
+img[src^="data:image/svg+xml,${encodeURIComponent(SWATCH_SVG_START)}"] {
+  user-select: none; -webkit-user-select: none;
+  display: inline !important; width: auto !important; height: 1lh !important;
+  margin: 0 !important; border-radius: 0 !important; vertical-align: middle !important;
+}
 `;
 
 /** Adds the agent card text, colour swatch and formula styles to the page. Returns the remover; a no-op off the web. */
