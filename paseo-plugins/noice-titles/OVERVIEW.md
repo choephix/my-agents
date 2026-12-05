@@ -1,7 +1,8 @@
 # Titles
 
-Short agent-tab titles: one word (two only when one word means nothing), Title
-Case. Workspace titles in the style of the project's other workspaces (see
+Short agent-tab titles, Title Case: usually a short verb and noun (Fix Flicker),
+one word when it is long or says it all, three at most. Workspace titles in the
+style of the project's other workspaces (see
 [Workspace titles](#workspace-titles)). No tab or workspace icons.
 
 ## Three situations, three instructions
