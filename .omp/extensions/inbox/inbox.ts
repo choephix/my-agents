@@ -46,6 +46,9 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  *   resolve, specs   which of `specs` (models or roles, `@sol`) this omp can switch to: `models`, each spec's
  *                    `provider/id` or null (a role whose model omp's catalog doesn't have)
  *   compact          compacts the context
+ *   context          how the context splits, as omp's status line counts it (`getContextBreakdown()`): `breakdown`,
+ *                    its `categories` (`id`, `label`, `tokens`), `usedTokens`, `contextWindow`, `thresholdTokens` and
+ *                    `autoCompactBufferTokens`; null when omp has no session yet
  *   command, text, key   runs a `/command` the session lists (`commands`) as omp's own prompt does: extension commands,
  *                    prompt templates, skills. Idle only. Answers once it started; what the command says shows in omp.
  *
@@ -304,6 +307,13 @@ export default function inbox(pi: ExtensionAPI): void {
 				};
 			case "commands":
 				return { ...info, commands: pi.getCommands().map(({ name, description, source }) => ({ name, ...(description ? { description } : {}), source })) };
+			case "context": {
+				// Only the numbers: its `model` is omp's whole model record.
+				const split = await ctx.getContextBreakdown();
+				if (!split) return { ...info, breakdown: null };
+				const { categories, usedTokens, contextWindow, thresholdTokens, autoCompactBufferTokens } = split;
+				return { ...info, breakdown: { categories: categories.map(({ id, label, tokens }) => ({ id, label, tokens })), usedTokens, contextWindow, thresholdTokens, autoCompactBufferTokens } };
+			}
 			case "compact":
 				void Promise.resolve(ctx.compact()).catch(() => { });
 				return info;
