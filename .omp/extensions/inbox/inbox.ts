@@ -1,6 +1,7 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { homedir } from "node:os";
+import { isAbsolute } from "node:path";
 import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 
 /**
@@ -11,11 +12,15 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  * enter, and writes `~/.omp/run/inbox/<pid>.pid` holding that id ("this omp has an inbox"). The protocol is one JSON
  * line in, one JSON line out:
  *
- *   in:  {"text": "...", "key": "..."}   text: the message; key: delivered once, a retry with the same key is not a
- *                                        second turn. No text: only asks "open? busy? called what?".
- *   out: {"ok": true, "v": 2, "sessionId", "title", "idle"}
- *        {"ok": false, "moved": "<id>"}  this omp now runs another session (/new, /resume, a fork, or omp moved the
- *                                        session to a copy); it listens under the new id from now on.
+ *   in:  {"text": "...", "key": "...", "images": [...]}   text: the message; key: delivered once, a retry with the same key
+ *                                        is not a second turn; images: pictures sent with it, `{"path", "mimeType"}`
+ *                                        each, by absolute path, read before the answer (the sender may delete the
+ *                                        files once it has it). No text and no images: only asks "open? busy? called
+ *                                        what?".
+ *   out: {"ok": true, "v": 2, "images": true, "sessionId", "title", "idle"}   images: it takes `images` (an inbox from
+ *                                        before them drops them)
+ *        {"ok": false, "moved": "<id>", "images": true}   this omp now runs another session (/new, /resume, a fork, or
+ *                                        omp moved the session to a copy); it listens under the new id from now on.
  *
  * Idle, the message starts a turn. Busy, it waits behind the current turn (followUp). The composer's draft is never
  * touched.
@@ -31,7 +36,7 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  *                    `aborted`, `error`); `tools`, the tools running, with the last 4,000 characters of their output.
  *   abort, what?     stops the turn, or with `what: "shell"` only the shell commands run from here; answers `pending`:
  *                    whether messages still wait in omp's queue (they run next; an extension can't empty it)
- *   steer, text      cuts into the turn (`deliverAs: "steer"`); idle, it starts one, as a plain message would
+ *   steer, text, images?   cuts into the turn (`deliverAs: "steer"`); idle, it starts one, as a plain message would
  *   model, spec, thinking?   `spec` a model or role (`@sol`), resolved as omp's own `--model`; `thinking` a level
  *   thinking, level  only the level
  *   shell, command, context, key   runs `bash -lc command` in the session's folder; `context`: the model gets the
@@ -69,6 +74,7 @@ interface Request {
 	context?: unknown;
 	what?: unknown;
 	specs?: unknown;
+	images?: unknown;
 }
 
 type Block =
@@ -102,6 +108,21 @@ function blocksOf(message: unknown): Block[] {
 			return [{ type: "toolCall", id: String(block.id ?? ""), name: String(block.name ?? ""), arguments: block.arguments ?? {}, ...(block.intent ? { intent: String(block.intent) } : {}) }];
 		return [];
 	});
+}
+
+/** What `pi.sendUserMessage` takes: the text, or the text's block and the pictures' blocks. */
+type Content = string | ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+
+/** A message's text with its pictures (`images`, see the header), read now: the sender may delete the files once it
+ * has the answer. Without pictures, the text alone; without text, the pictures alone. A file that can't be read throws. */
+function withPictures(text: string, images: unknown): Content {
+	if (!Array.isArray(images) || !images.length) return text;
+	const pictures = images.map((image) => {
+		const { path, mimeType } = (image ?? {}) as { path?: unknown; mimeType?: unknown };
+		if (typeof path !== "string" || !isAbsolute(path) || typeof mimeType !== "string" || !mimeType.startsWith("image/")) throw new Error(`not a picture: ${JSON.stringify(image)}`);
+		return { type: "image" as const, data: readFileSync(path).toString("base64"), mimeType };
+	});
+	return [...(text ? [{ type: "text" as const, text }] : []), ...pictures];
 }
 
 export default function inbox(pi: ExtensionAPI): void {
@@ -203,12 +224,13 @@ export default function inbox(pi: ExtensionAPI): void {
 		const id = ctx.sessionManager.getSessionId();
 		if (id !== bound) {
 			listen(ctx);
-			return { ok: false, moved: id };
+			return { ok: false, moved: id, images: true };
 		}
 		const idle = ctx.isIdle();
-		const info = { ok: true, v: 2, sessionId: id, title: ctx.sessionManager.getSessionName() ?? "", idle };
+		const info = { ok: true, v: 2, images: true, sessionId: id, title: ctx.sessionManager.getSessionName() ?? "", idle };
 		const text = typeof msg.text === "string" ? msg.text : "";
 		const key = typeof msg.key === "string" ? msg.key : "";
+		const pictured = Array.isArray(msg.images) && msg.images.length > 0;
 		const fresh = () => !key || !seen.has(key);
 		const remember = () => key && seen.add(key);
 		const fail = (error: unknown) => ({ ...info, ok: false, error: error instanceof Error ? error.message : String(error) });
@@ -227,11 +249,12 @@ export default function inbox(pi: ExtensionAPI): void {
 				else ctx.abort();
 				return { ...info, pending: ctx.hasPendingMessages() };
 			case "steer":
-				if (!text || !fresh()) return info;
-				remember();
+				if ((!text && !pictured) || !fresh()) return info;
 				try {
+					const content = withPictures(text, msg.images);
+					remember();
 					// Idle, a steer has no turn to cut into and would only wait in the queue (agent-session.ts `sendUserMessage`).
-					await (idle ? pi.sendUserMessage(text) : pi.sendUserMessage(text, { deliverAs: "steer" }));
+					await (idle ? pi.sendUserMessage(content) : pi.sendUserMessage(content, { deliverAs: "steer" }));
 					return { ...info, state: idle ? "sent" : "steered" };
 				} catch (error) {
 					return fail(error);
@@ -304,9 +327,15 @@ export default function inbox(pi: ExtensionAPI): void {
 			default:
 				return fail(`unknown command ${String(msg.cmd)}`);
 		}
-		if (!text || !fresh()) return info;
+		if ((!text && !pictured) || !fresh()) return info;
+		let content: Content;
+		try {
+			content = withPictures(text, msg.images);
+		} catch (error) {
+			return fail(error);
+		}
 		remember();
-		const sent = idle ? pi.sendUserMessage(text) : pi.sendUserMessage(text, { deliverAs: "followUp" });
+		const sent = idle ? pi.sendUserMessage(content) : pi.sendUserMessage(content, { deliverAs: "followUp" });
 		void Promise.resolve(sent).catch(() => { });
 		return info;
 	};
