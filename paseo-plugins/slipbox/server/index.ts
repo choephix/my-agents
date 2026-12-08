@@ -47,7 +47,6 @@ function toPosix(relativePath: string): string {
 function inferKind(relativePath: string, folder: string, fmKind: string | undefined): string {
   if (relativePath.startsWith("scraps/")) return "scrap";
   if (relativePath.startsWith("efforts/")) {
-    if (relativePath === "efforts/TRACKER.md") return "rule";
     if (relativePath.endsWith("/map.md")) return "map";
     if (relativePath.includes("/issues/")) return "ticket";
     return "research";
