@@ -3,7 +3,7 @@ import type { PluginComposer } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
 import { CHUNK_BYTES, UPLOAD_ID_LENGTH, uploads } from "../shared/camera";
 
-// Web and desktop only: a file input is what lets a phone browser offer its camera. The plugin
+// Web and desktop only: a file input is what lets a phone browser open its camera. The plugin
 // typechecks without the DOM library, so this declares only what it uses.
 interface PickedFile {
   readonly name: string;
@@ -14,6 +14,7 @@ interface PickedFile {
 interface FileInput {
   type: string;
   accept: string;
+  setAttribute(name: "capture", value: "environment"): void;
   hidden: boolean;
   readonly files: ArrayLike<PickedFile> | null;
   addEventListener(event: "change" | "cancel", listener: () => void, options: { once: true }): void;
@@ -32,7 +33,7 @@ export interface UploadRpcs {
 }
 
 /**
- * Opens the device's picker for one photo or video (on a phone: camera, camcorder or files),
+ * Opens the phone's back camera (on a computer: a file dialog) for one photo or video,
  * uploads it to the host in chunks and attaches it to `composer`. Call it straight from a press so
  * the browser allows the picker. Resolves without attaching when the user cancels.
  */
@@ -45,6 +46,9 @@ export async function attachFromDevice(
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*,video/*";
+  // `"environment"`: a phone opens its back camera instead of the picker; computers ignore it.
+  // The attribute, not the property: browsers without camera capture have no `capture` property.
+  input.setAttribute("capture", "environment");
   input.hidden = true;
   document.body.appendChild(input);
   const file = await new Promise<PickedFile | undefined>((resolve) => {
