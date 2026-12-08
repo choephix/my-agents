@@ -6,8 +6,10 @@ All four steps built and checked live in the web app, dark and light (desktop 14
 320/240 px, phone 390 px). Also proven live: the global search and the unbound search (Efforts /
 Tickets / Docs groups; each kind opens in the right column, or binds and opens in the panel), Bind
 and Unbind (popover and `⋯`), and "Grill in new chat" (new chat in the bound workspace's folder, on
-that workspace's latest model, prompt `Grill ticket <abs path> with the grilling skill. Read the
-effort's map first: <abs map.md>`, title `<slug> <NN> <title>`, label `effort=<slug>`).
+that workspace's latest model, title `<slug> <NN> <title>`, label `effort=<slug>`). Since
+2026-12-08 every ticket chat, whatever its type, starts with `Work ticket <abs path> with the
+wayfinder skill; its map is <abs map.md>.`: the skill claims the ticket, runs it by its type and
+records the resolution.
 
 ## Where Stefan sees it
 - Explorer panel → `+` → **Efforts** (⌘K "Efforts for this workspace").

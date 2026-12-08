@@ -229,10 +229,9 @@ export async function startTicketChat(input: {
   const { workspaceId, effortDir, slug, ticket } = input;
   const file = `${effortDir}/${ticket.rel}`;
   const map = `${effortDir}/map.md`;
-  const prompt =
-    ticket.type === "grilling"
-      ? `Grill ticket ${file} with the grilling skill. Read the effort's map first: ${map}`
-      : `Work on ticket ${file} (${ticket.type ?? "task"}). Read the effort's map first: ${map}`;
+  // Every type goes through the wayfinder skill: it claims the ticket, runs it by its `Type:` line (a grilling ticket
+  // with the grilling skill, in the memo its `Memo:` line links) and records the resolution in the map.
+  const prompt = `Work ticket ${file} with the wayfinder skill; its map is ${map}.`;
   const config = await chatSettings(workspaceId);
   const agent = await client().paseo.workspaces.ref(workspaceId).agents.create({
     config,
