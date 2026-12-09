@@ -3,6 +3,7 @@ import {
   PluginFileConflictError,
   PluginFileDeletedError,
   type PluginFilePanelProps,
+  useComposers,
   useRpc,
   useTabState,
 } from "@getpaseo/plugin/client";
@@ -29,8 +30,11 @@ import {
   segmentSlipBody,
   setSlipSettled,
   type SlipBodySegment,
+  type SlipFoldPiece,
+  splitSlipFolds,
 } from "../shared/frontmatter";
-import { resolveSlipContextRpc } from "../shared/panel";
+import { resolveOwnerChatRpc, resolveSlipContextRpc } from "../shared/panel";
+import { choicePromptsIn, hasWholeLine, toggleChoiceText, useChoiceLinks } from "./choices";
 
 const tabViewSchema = z.object({ view: z.enum(["preview", "source"]) });
 const DEFAULT_TAB_VIEW = { view: "preview" } as const;
@@ -251,10 +255,96 @@ function EmbeddedSlipCard({
       {expanded ? (
         <View style={styles.body}>
           {resolved.previewMarkdown ? (
-            <Markdown>{resolved.previewMarkdown}</Markdown>
+            <SlipBody text={resolved.previewMarkdown} resolved={NO_TARGETS} theme={theme} />
           ) : (
             <Text style={styles.emptyText}>Empty note.</Text>
           )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const NO_TARGETS: Readonly<Record<string, ResolvedWikiTarget>> = {};
+
+interface SlipBodyProps {
+  text: string;
+  resolved: Readonly<Record<string, ResolvedWikiTarget>>;
+  embedPreviews?: Readonly<Record<string, string>>;
+  theme: PluginTheme;
+}
+
+/** Slip Markdown with its `<details>` folds drawn closed until clicked, and its `![[slip]]` embeds as cards. */
+function SlipBody({ text, ...rest }: SlipBodyProps) {
+  const pieces = useMemo(() => splitSlipFolds(text), [text]);
+  return (
+    <>
+      {pieces.map((piece, index) =>
+        piece.kind === "fold" ? (
+          <SlipFold key={`fold-${index}`} fold={piece} {...rest} />
+        ) : (
+          <SlipRun key={`text-${index}`} text={piece.text} {...rest} />
+        ),
+      )}
+    </>
+  );
+}
+
+function SlipRun({ text, resolved, embedPreviews, theme }: SlipBodyProps) {
+  const segments = useMemo(() => segmentSlipBody(text, resolved, embedPreviews), [text, resolved, embedPreviews]);
+  return (
+    <>
+      {segments.map((segment, index) =>
+        segment.kind === "markdown" ? (
+          <Markdown key={`md-${index}`}>{segment.text}</Markdown>
+        ) : (
+          <EmbeddedSlipCard key={`embed-${segment.target}-${index}`} segment={segment} theme={theme} />
+        ),
+      )}
+    </>
+  );
+}
+
+/** A fold: a muted ▸ and its summary line; a click opens its body behind a thin rule, as chat embeds draw it. */
+function SlipFold({
+  fold,
+  resolved,
+  embedPreviews,
+  theme,
+}: Omit<SlipBodyProps, "text"> & { fold: Extract<SlipFoldPiece, { kind: "fold" }> }) {
+  const [open, setOpen] = useState(fold.open);
+  const summary = useMemo(() => rewriteInlineWikiLinks(fold.summary || "Details", resolved), [fold.summary, resolved]);
+  const styles = useMemo(
+    () => ({
+      // Web draws the row as a <button>, which centres its text.
+      row: { flexDirection: "row" as const, alignItems: "baseline" as const, gap: 6, ...({ textAlign: "left" } as object) },
+      marker: { color: theme.colors.foregroundMuted, fontSize: 12 },
+      summary: { flex: 1, minWidth: 0 },
+      body: { marginTop: 4, marginLeft: 4, paddingLeft: 9, borderLeftWidth: 1, borderLeftColor: theme.colors.border },
+    }),
+    [theme],
+  );
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={(event) => {
+          // A link in the summary takes the press, as in a browser's <summary>: it opens, the fold stays.
+          const target = event.nativeEvent.target as unknown as { closest?(selector: string): unknown } | null;
+          if (Platform.OS === "web" && target?.closest?.("a")) return;
+          setOpen((prev) => !prev);
+        }}
+        style={styles.row}
+      >
+        <Text style={styles.marker}>{open ? "▾" : "▸"}</Text>
+        <View style={styles.summary}>
+          <Markdown>{summary}</Markdown>
+        </View>
+      </Pressable>
+      {open ? (
+        <View style={styles.body}>
+          <SlipBody text={fold.body} resolved={resolved} embedPreviews={embedPreviews} theme={theme} />
         </View>
       ) : null}
     </View>
@@ -278,6 +368,11 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
 
   const [context, setContext] = useState<SlipContextData>(EMPTY_CONTEXT);
   const [backlinksOpen, setBacklinksOpen] = useState(false);
+  const [bodyElement, setBodyElement] = useState<unknown>(null);
+  // Picks of a memo whose owner is not a running Paseo chat: kept here, for Copy.
+  const [localPicks, setLocalPicks] = useState("");
+  const [ownerChat, setOwnerChat] = useState<{ agentId: string | null; title: string | null } | null>(null);
+  const resolveOwnerChat = useRpc(resolveOwnerChatRpc);
 
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
@@ -432,10 +527,66 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
       .catch((error) => toast.error(messageOf(error)));
   }, [wikiName, toast]);
 
-  const segments = useMemo(
-    () => segmentSlipBody(parsed.contentWithoutFrontMatter, context.resolved, context.embedPreviews),
-    [parsed.contentWithoutFrontMatter, context.resolved, context.embedPreviews],
+  const choicePrompts = useMemo(
+    () =>
+      choicePromptsIn([
+        parsed.contentWithoutFrontMatter,
+        ...Object.values(context.embedPreviews),
+        ...Object.values(context.resolved).map((target) => target.previewMarkdown ?? ""),
+      ]),
+    [parsed.contentWithoutFrontMatter, context.embedPreviews, context.resolved],
   );
+
+  const ownerSessionId =
+    choicePrompts.length > 0 ? (/^session:(\S+)$/.exec(parsed.frontMatter.owner?.trim() ?? "")?.[1] ?? null) : null;
+  useEffect(() => {
+    setOwnerChat(null);
+    if (!ownerSessionId) return;
+    let active = true;
+    void resolveOwnerChat({ sessionId: ownerSessionId })
+      .then((chat) => {
+        if (active) setOwnerChat(chat);
+      })
+      .catch(() => {
+        // Non-fatal: without the owner chat, picks stay in the panel for Copy.
+      });
+    return () => {
+      active = false;
+    };
+  }, [ownerSessionId, resolveOwnerChat]);
+
+  const composerSelector = useMemo(() => ({ agentId: ownerChat?.agentId ?? "" }), [ownerChat?.agentId]);
+  const composer = useComposers(composerSelector)[0] ?? null;
+  const boxText = composer ? composer.prompt : localPicks;
+  const picks = useMemo(
+    () => choicePrompts.filter((prompt) => hasWholeLine(boxText, prompt)),
+    [choicePrompts, boxText],
+  );
+
+  useChoiceLinks(bodyElement, {
+    isPicked: (prompt) => hasWholeLine(boxText, prompt),
+    onToggle: (prompt) => {
+      if (composer) composer.setPrompt(toggleChoiceText(composer.prompt, prompt));
+      else setLocalPicks((text) => toggleChoiceText(text, prompt));
+    },
+    revision: boxText,
+    accent: theme.colors.accent,
+    ink: theme.colors.surface0,
+  });
+
+  const handleCopyPicks = useCallback(() => {
+    // As the slip-box desk writes a memo's picks for a chat.
+    const text = [`Answers to [[${wikiName}]]:`, ...picks.map((prompt) => `> ${prompt}`)].join("\n\n");
+    void copyText(text)
+      .then(() => toast.show(`Copied ${picks.length} ${picks.length === 1 ? "pick" : "picks"}`, { variant: "info" }))
+      .catch((error) => toast.error(messageOf(error)));
+  }, [picks, wikiName, toast]);
+
+  const handleGoToChat = useCallback(() => {
+    if (!composer) return;
+    const end = composer.prompt.length;
+    void composer.focus({ selection: { start: end, end } }).catch((error) => toast.error(messageOf(error)));
+  }, [composer, toast]);
 
   const fromMarkdown = useMemo(() => {
     const rawFrom = parsed.frontMatter.from;
@@ -711,6 +862,30 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
         fontSize: 14,
         textAlign: "center" as const,
       },
+      picksStrip: {
+        gap: 4,
+        paddingHorizontal: layout.compact ? 12 : 16,
+        paddingVertical: 8,
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.border,
+        backgroundColor: theme.colors.surface1,
+      },
+      picksHead: {
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        justifyContent: "space-between" as const,
+        gap: 8,
+      },
+      picksTitle: {
+        flexShrink: 1,
+        color: theme.colors.foregroundMuted,
+        fontSize: 12,
+        fontWeight: "600" as const,
+      },
+      pickLine: {
+        color: theme.colors.foreground,
+        fontSize: 12,
+      },
     }),
     [theme, layout.compact, kindColor, monoFont],
   );
@@ -773,7 +948,7 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
               style={styles.actionBtn}
             >
               <Icon name="Copy" size={13} color={theme.colors.foregroundMuted} />
-              <Text style={styles.actionText}>[[link]]</Text>
+              <Text style={styles.actionText}>Copy [[link]]</Text>
             </Pressable>
           ) : null}
 
@@ -974,14 +1149,13 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
               </View>
             ) : null}
 
-            <View style={styles.bodyWrap}>
-              {segments.map((segment, index) =>
-                segment.kind === "markdown" ? (
-                  <Markdown key={`md-${index}`}>{segment.text}</Markdown>
-                ) : (
-                  <EmbeddedSlipCard key={`embed-${segment.target}-${index}`} segment={segment} theme={theme} />
-                ),
-              )}
+            <View ref={setBodyElement} style={styles.bodyWrap}>
+              <SlipBody
+                text={parsed.contentWithoutFrontMatter}
+                resolved={context.resolved}
+                embedPreviews={context.embedPreviews}
+                theme={theme}
+              />
             </View>
 
             {context.backlinks.length > 0 ? (
@@ -1022,6 +1196,35 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
           </View>
         </ScrollView>
       )}
+
+      {viewState.view === "preview" && picks.length > 0 ? (
+        <View style={styles.picksStrip}>
+          <View style={styles.picksHead}>
+            <Text style={styles.picksTitle} numberOfLines={1}>
+              {composer
+                ? `${picks.length} in the message box of ${ownerChat?.title ?? "the owner chat"}`
+                : `${picks.length} picked`}
+            </Text>
+            <View style={styles.toolbarActions}>
+              {composer ? (
+                <Pressable accessibilityRole="button" onPress={handleGoToChat} style={styles.actionBtn}>
+                  <Icon name="MessageSquare" size={13} color={theme.colors.foregroundMuted} />
+                  <Text style={styles.actionText}>Go to chat</Text>
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" onPress={handleCopyPicks} style={styles.actionBtn}>
+                <Icon name="Copy" size={13} color={theme.colors.foregroundMuted} />
+                <Text style={styles.actionText}>Copy</Text>
+              </Pressable>
+            </View>
+          </View>
+          {picks.map((prompt) => (
+            <Text key={prompt} style={styles.pickLine} numberOfLines={1}>
+              › {prompt}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }

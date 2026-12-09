@@ -436,6 +436,81 @@ export function rewriteInlineWikiLinks(
     .join("\n\n");
 }
 
+/** A run of slip Markdown: text as written, or one `<details>` fold with its summary and the body under it. */
+export type SlipFoldPiece =
+  | { kind: "text"; text: string }
+  | { kind: "fold"; summary: string; open: boolean; body: string };
+
+const FOLD_OPEN_RE = /^ {0,3}<details(\s+open)?>[ \t]*(?:<summary>(.*?)<\/summary>)?\s*$/i;
+const FOLD_SUMMARY_RE = /^ {0,3}<summary>(.*?)<\/summary>\s*$/i;
+const FOLD_CLOSE_RE = /^ {0,3}<\/details>\s*$/i;
+
+/**
+ * Split Markdown at its outermost folds, read as the slip-box desk and chat embeds read them:
+ * `<details>` or `<details open>` (optionally with `<summary>text</summary>` on its line),
+ * `<summary>text</summary>` as the first non-blank line after it, and `</details>`, each on a line of
+ * its own, at most three spaces in, outside fenced code. Tags pair as nested; a fold inside a fold
+ * stays in the outer one's body; an unpaired tag stays text.
+ */
+export function splitSlipFolds(markdown: string): SlipFoldPiece[] {
+  if (!/<\/details>/i.test(markdown)) return [{ kind: "text", text: markdown }];
+  const lines = markdown.split(/\r?\n/);
+  type Open = { at: number; open: boolean; summary?: { at: number; text: string }; waits: boolean };
+  const stack: Open[] = [];
+  const folds: Array<Open & { close: number }> = [];
+  let fence: { char: string; length: number } | null = null;
+  lines.forEach((line, at) => {
+    const nextFence = updateFenceState(line, fence);
+    if (nextFence !== fence || fence) {
+      fence = nextFence;
+      return;
+    }
+    const top = stack.at(-1);
+    const opened = FOLD_OPEN_RE.exec(line);
+    const summary = FOLD_SUMMARY_RE.exec(line);
+    if (opened) {
+      if (top) top.waits = false;
+      const inline = opened[2];
+      stack.push({
+        at,
+        open: opened[1] !== undefined,
+        ...(inline === undefined ? {} : { summary: { at, text: inline } }),
+        waits: inline === undefined,
+      });
+    } else if (summary && top?.waits) {
+      top.summary = { at, text: summary[1] ?? "" };
+      top.waits = false;
+    } else if (FOLD_CLOSE_RE.test(line)) {
+      const fold = stack.pop();
+      if (fold) folds.push({ ...fold, close: at });
+    } else if (top && line.trim()) {
+      top.waits = false;
+    }
+  });
+  if (!folds.length) return [{ kind: "text", text: markdown }];
+  const pieces: SlipFoldPiece[] = [];
+  let from = 0;
+  const pushText = (end: number) => {
+    const run = lines.slice(from, end).join("\n");
+    if (run.trim()) pieces.push({ kind: "text", text: run });
+  };
+  // Pairs nest, so in order of their opens a fold starting before `from` lies inside the last one taken.
+  for (const fold of folds.sort((a, b) => a.at - b.at)) {
+    if (fold.at < from) continue;
+    pushText(fold.at);
+    const bodyStart = (fold.summary?.at ?? fold.at) + 1;
+    pieces.push({
+      kind: "fold",
+      summary: fold.summary?.text.trim() ?? "",
+      open: fold.open,
+      body: lines.slice(bodyStart, fold.close).join("\n"),
+    });
+    from = fold.close + 1;
+  }
+  pushText(lines.length);
+  return pieces;
+}
+
 /** Convert a slip title into a clean lowercase filename slug. */
 export function slugifySlipTitle(title: string): string {
   const normalized = title

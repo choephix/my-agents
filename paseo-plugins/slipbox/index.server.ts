@@ -6,7 +6,7 @@ import { SlipIndex } from "./server/index";
 import { resolveSlipContext } from "./server/resolve";
 import { searchSlips } from "./server/search";
 import { searchSlipsRpc } from "./shared/attachments";
-import { createSlipRpc, resolveSlipContextRpc, SLIP_CREATED_TIMELINE_KIND } from "./shared/panel";
+import { createSlipRpc, resolveOwnerChatRpc, resolveSlipContextRpc, SLIP_CREATED_TIMELINE_KIND } from "./shared/panel";
 import { boxStatusRpc, DEFAULT_SETTINGS, type SlipboxSettings, slipboxSettings } from "./shared/settings";
 
 async function directoryExists(folder: string): Promise<boolean> {
@@ -57,6 +57,31 @@ export default function contribute(server: PluginServerContext) {
       includeBacklinks,
       index,
     });
+  });
+
+  // Owner session id -> its chat. A chat found once keeps its id; one not found is looked up again next time.
+  const ownerChats = new Map<string, { agentId: string; title: string | null }>();
+  server.handle(resolveOwnerChatRpc, async ({ sessionId }, { paseo }) => {
+    const cached = ownerChats.get(sessionId);
+    if (cached) return cached;
+    const direct = await paseo.agents.ref(sessionId).refresh().catch(() => null);
+    let found = direct?.agent && !direct.agent.archivedAt ? direct.agent : null;
+    let cursor: string | undefined;
+    while (!found) {
+      const page = await paseo.agents.list({
+        sort: [{ key: "updated_at", direction: "desc" }],
+        page: { limit: 200, ...(cursor ? { cursor } : {}) },
+      });
+      found =
+        page.entries.find((entry) => entry.agent.persistence?.sessionId === sessionId && !entry.agent.archivedAt)
+          ?.agent ?? null;
+      if (!page.pageInfo.hasMore || !page.pageInfo.nextCursor) break;
+      cursor = page.pageInfo.nextCursor;
+    }
+    if (!found) return { agentId: null, title: null };
+    const chat = { agentId: found.id, title: found.title ?? null };
+    ownerChats.set(sessionId, chat);
+    return chat;
   });
 
   server.handle(createSlipRpc, async (input, { paseo }) => {

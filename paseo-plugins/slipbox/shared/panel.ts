@@ -56,6 +56,16 @@ export const resolveSlipContextRpc = defineRpc({
   }),
 });
 
+/**
+ * The running Paseo chat behind a memo's `owner: session:<id>`. The id is either a Paseo agent id
+ * (what `/slip` writes) or the provider's own session id (what an omp agent writes).
+ */
+export const resolveOwnerChatRpc = defineRpc({
+  name: "slips.owner-chat",
+  input: z.object({ sessionId: z.string().min(1) }),
+  output: z.object({ agentId: z.string().nullable(), title: z.string().nullable() }),
+});
+
 export const createSlipRpc = defineRpc({
   name: "slips.create",
   input: z.object({
