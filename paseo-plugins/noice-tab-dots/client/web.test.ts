@@ -20,7 +20,7 @@ function addRow(key: string, parent: Element = document.body): HTMLElement {
 
 function unread(id: string, workspaceId: string, extra: Partial<AgentInfo> = {}): AgentInfo {
   return {
-    id, workspaceId, parentId: null, title: `Tab ${id}`, status: "idle", requiresAttention: true,
+    id, workspaceId, parentId: null, tangent: false, title: `Tab ${id}`, status: "idle", requiresAttention: true,
     attentionReason: "finished", pendingPermissions: 0, at: null, ...extra,
   };
 }
@@ -242,6 +242,23 @@ describe("clicking an unread dot", () => {
     row.querySelector('[data-agent="a1"]')!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await frames(1);
     expect(dotsIn(row)).toEqual(["a1"]);
+  });
+});
+
+describe("sub-agents", () => {
+  test("a sub-agent starting or stopping redraws its tab's dot", async () => {
+    const row = addRow("srv_A:wks_a");
+    const child = unread("c1", "wks_a", { parentId: "a1", requiresAttention: false, attentionReason: null });
+    const dots = start(agentsOf(unread("a1", "wks_a"), unread("a2", "wks_a"), child));
+    await frames();
+    expect(dotsIn(row)).toEqual(["a1", "a2"]);
+    // Running, the tab no longer waits on you: "Unread" drops its dot.
+    dots.setAgents(agentsOf(unread("a1", "wks_a"), unread("a2", "wks_a"), { ...child, status: "running" }));
+    await frames();
+    expect(dotsIn(row)).toEqual(["a2"]);
+    dots.setAgents(agentsOf(unread("a1", "wks_a"), unread("a2", "wks_a"), child));
+    await frames();
+    expect(dotsIn(row)).toEqual(["a1", "a2"]);
   });
 });
 

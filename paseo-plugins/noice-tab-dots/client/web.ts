@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
 import type { Preferences } from "../shared/preferences";
-import { type AgentInfo, type Dot, type DotState, dotState, isLightText, orderTabs, readLayoutOrder, rootsByWorkspace, rowDots } from "./model";
+import { type AgentInfo, type Dot, type DotState, dotState, isLightText, orderTabs, readLayoutOrder, rootsByWorkspace, rowDots, withWorkingSubagents } from "./model";
 
 // Sanctioned web-only globals: the rest of the plugin has no DOM library.
 interface Rect { left: number; top: number; right: number; bottom: number; width: number }
@@ -232,6 +232,7 @@ export function startTabDots(initial: Preferences, openTab: OpenTab): TabDots {
   let preferences = initial;
   let agentsNow: ReadonlyMap<string, AgentInfo> = new Map();
   let roots = new Map<string, AgentInfo[]>();
+  let working: ReadonlySet<string> = new Set();
   let rootsKey = "";
   let layoutRaw: string | null = null;
   let layout = new Map<string, string[]>();
@@ -328,7 +329,7 @@ export function startTabDots(initial: Preferences, openTab: OpenTab): TabDots {
     const key = keyOf(row);
     const titleRow = findTitleRow(row);
     const tabs = orderTabs(roots.get(key.slice(key.lastIndexOf(":") + 1)) ?? [], layout.get(key));
-    const { dots, more } = rowDots(tabs, preferences.show, MAX_DOTS, preferences.order);
+    const { dots, more } = rowDots(tabs, preferences.show, MAX_DOTS, preferences.order, working);
     const existing = row.querySelector(`[${DOTS}]`);
     if (!titleRow || dots.length === 0) return { row, titleRow: null, dots, more, color: "", tone: "dark", signature: "", existing };
     const { color, tone } = inkOf(titleRow.firstElementChild as El);
@@ -424,9 +425,10 @@ export function startTabDots(initial: Preferences, openTab: OpenTab): TabDots {
       readSoonTimer = setTimeout(refreshRoots, Math.max(0, Math.min(...readSoon.values()) - now) + 10);
     }
     roots = rootsByWorkspace(effective);
+    working = withWorkingSubagents(effective);
     // Exactly the inputs of `rowDots`: upserts that only touch usage or timestamps change nothing.
     const key = JSON.stringify([...roots].map(([workspace, list]) =>
-      [workspace, list.map((agent) => [agent.id, agent.title, dotState(agent), agent.requiresAttention])]));
+      [workspace, list.map((agent) => [agent.id, agent.title, dotState(agent, working.has(agent.id)), agent.requiresAttention])]));
     if (key === rootsKey) return;
     rootsKey = key;
     schedule();

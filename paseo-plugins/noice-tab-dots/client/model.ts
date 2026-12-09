@@ -19,6 +19,8 @@ export interface AgentInfo {
   id: string;
   workspaceId: string;
   parentId: string | null;
+  /** A `/side` tangent of noice-side-agent (label `side-agent.tangent`). */
+  tangent: boolean;
   title: string | null;
   status: string;
   requiresAttention: boolean;
@@ -52,6 +54,8 @@ export function readAgent(raw: unknown): AgentInfo | null {
     id: agent.id,
     workspaceId: agent.workspaceId,
     parentId: agent.labels?.["paseo.parent-agent-id"] || null,
+    // Set by noice-side-agent (`server/tangents.ts` `TANGENT_LABEL`): "pending", then "reported".
+    tangent: agent.labels?.["side-agent.tangent"] !== undefined,
     title: agent.title?.trim() || null,
     status: agent.status,
     requiresAttention: agent.requiresAttention === true,
@@ -79,12 +83,35 @@ export function rootsByWorkspace(agents: ReadonlyMap<string, AgentInfo>): Map<st
   return roots;
 }
 
-export function dotState(agent: AgentInfo): DotState {
+const isWorking = (agent: AgentInfo) => agent.status === "running" || agent.status === "initializing";
+
+/**
+ * Ids of agents with a sub-agent still working, at any depth below them. A `/side` tangent
+ * marks nobody above it.
+ */
+export function withWorkingSubagents(agents: ReadonlyMap<string, AgentInfo>): Set<string> {
+  const ids = new Set<string>();
+  for (const agent of agents.values()) {
+    if (!isWorking(agent)) continue;
+    // Walk up; stop at a tangent, at an unknown parent, or at a parent already marked.
+    for (
+      let child: AgentInfo | undefined = agent;
+      child?.parentId && !child.tangent && !ids.has(child.parentId);
+      child = agents.get(child.parentId)
+    ) {
+      ids.add(child.parentId);
+    }
+  }
+  return ids;
+}
+
+/** `subagentsWorking`: a sub-agent below it is still working (see `withWorkingSubagents`). */
+export function dotState(agent: AgentInfo, subagentsWorking: boolean): DotState {
   if (agent.pendingPermissions > 0 || (agent.requiresAttention && agent.attentionReason === "permission")) {
     return "permission";
   }
   if (agent.status === "error" || (agent.requiresAttention && agent.attentionReason === "error")) return "error";
-  if (agent.status === "running" || agent.status === "initializing") return "running";
+  if (isWorking(agent) || subagentsWorking) return "running";
   if (agent.requiresAttention) return "finished";
   return "read";
 }
@@ -154,11 +181,11 @@ export function orderTabs(roots: readonly AgentInfo[], layoutIds: readonly strin
  * Dots for one row, in tab order or, with `order` "waiting", tabs waiting on the user first
  * (permission, unread result, unread error), then running ones, then read ones, each group in tab
  * order. When more tabs qualify than `max`, the same ranking picks which ones stay; the rest count
- * into `more`.
+ * into `more`. `working`: ids from `withWorkingSubagents`.
  */
-export function rowDots(tabs: readonly AgentInfo[], show: ShowMode, max: number, order: DotOrder): RowDots {
+export function rowDots(tabs: readonly AgentInfo[], show: ShowMode, max: number, order: DotOrder, working: ReadonlySet<string>): RowDots {
   const candidates = tabs.flatMap((agent, index) => {
-    const state = dotState(agent);
+    const state = dotState(agent, working.has(agent.id));
     const wanted = wantsYou(agent, state);
     const visible = show === "all" || wanted || (show === "unread-running" && state === "running");
     const rank = wanted ? 0 : state === "running" ? 1 : 2;
@@ -196,9 +223,10 @@ const LIST_ORDER: Record<DotState, number> = { permission: 0, error: 1, finished
  */
 export function unreadList(agents: ReadonlyMap<string, AgentInfo>, show: ShowMode): ListEntry[] {
   const entries: ListEntry[] = [];
+  const working = withWorkingSubagents(agents);
   for (const tabs of rootsByWorkspace(agents).values()) {
     for (const agent of tabs) {
-      const state = dotState(agent);
+      const state = dotState(agent, working.has(agent.id));
       if (!wantsYou(agent, state) && !(show !== "unread" && state === "running")) continue;
       entries.push({ agentId: agent.id, workspaceId: agent.workspaceId, title: agent.title ?? "New agent", state, at: agent.at });
     }
@@ -213,9 +241,10 @@ export function unreadList(agents: ReadonlyMap<string, AgentInfo>, show: ShowMod
  */
 export function unreadListKey(agents: ReadonlyMap<string, AgentInfo>): string {
   const parts: unknown[] = [];
+  const working = withWorkingSubagents(agents);
   for (const tabs of rootsByWorkspace(agents).values()) {
     for (const agent of tabs) {
-      const state = dotState(agent);
+      const state = dotState(agent, working.has(agent.id));
       parts.push([agent.id, agent.workspaceId, agent.title, state, agent.requiresAttention, state === "read" ? null : agent.at]);
     }
   }
