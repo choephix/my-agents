@@ -12,18 +12,20 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  * enter, and writes `~/.omp/run/inbox/<pid>.pid` holding that id ("this omp has an inbox"). The protocol is one JSON
  * line in, one JSON line out:
  *
- *   in:  {"text": "...", "key": "...", "images": [...]}   text: the message; key: delivered once, a retry with the same key
- *                                        is not a second turn; images: pictures sent with it, `{"path", "mimeType"}`
- *                                        each, by absolute path, read before the answer (the sender may delete the
- *                                        files once it has it). No text and no images: only asks "open? busy? called
- *                                        what?".
+ *   in:  {"text": "...", "key": "...", "images": [...], "steer": true}   text: the message; key: delivered once, a retry
+ *                                        with the same key is not a second turn; images: pictures sent with it,
+ *                                        `{"path", "mimeType"}` each, by absolute path, read before the answer (the
+ *                                        sender may delete the files once it has it); steer: see below. No text and
+ *                                        no images: only asks "open? busy? called what?".
  *   out: {"ok": true, "v": 2, "images": true, "sessionId", "title", "idle"}   images: it takes `images` (an inbox from
  *                                        before them drops them)
  *        {"ok": false, "moved": "<id>", "images": true}   this omp now runs another session (/new, /resume, a fork, or
  *                                        omp moved the session to a copy); it listens under the new id from now on.
  *
- * Idle, the message starts a turn. Busy, it waits behind the current turn (followUp). The composer's draft is never
- * touched.
+ * Idle, the message starts a turn. Busy, it waits behind the current turn (followUp), or with `steer` cuts into it,
+ * unless omp waits on the user's answer (an `ask` form, a tool approval): a steer would close that form, so the message
+ * waits behind the turn then. A message answers `state` too: `sent`, `steered` or `queued`. The composer's draft is
+ * never touched.
  *
  * Version 2 adds commands, `{"cmd": …}` beside the same fields; each answers one line, as above, plus its own fields:
  *
@@ -36,7 +38,6 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  *                    `aborted`, `error`); `tools`, the tools running, with the last 4,000 characters of their output.
  *   abort, what?     stops the turn, or with `what: "shell"` only the shell commands run from here; answers `pending`:
  *                    whether messages still wait in omp's queue (they run next; an extension can't empty it)
- *   steer, text, images?   cuts into the turn (`deliverAs: "steer"`); idle, it starts one, as a plain message would
  *   model, spec, thinking?   `spec` a model or role (`@sol`), resolved as omp's own `--model`; `thinking` a level
  *   thinking, level  only the level
  *   shell, command, context, key   runs `bash -lc command` in the session's folder; `context`: the model gets the
@@ -78,6 +79,7 @@ interface Request {
 	what?: unknown;
 	specs?: unknown;
 	images?: unknown;
+	steer?: unknown;
 }
 
 type Block =
@@ -222,6 +224,16 @@ export default function inbox(pi: ExtensionAPI): void {
 		void session.promptCustomMessage(message).catch(() => { });
 	};
 
+	// Whether omp waits on the user's answer: while a dialog that waits for one is open (an `ask` form, a tool approval,
+	// an extension's prompt), omp holds the agent on "@user" (agent-session.ts `waitForUser`, registry/agent-awaits.ts
+	// `USER_AWAIT_ID`). A dialog given a timeout (`ask.timeout`) holds nothing: it ends on its own. The agent is found as
+	// `headless-builtins` finds it.
+	const waitsOnUser = (ctx: ExtensionContext) => {
+		const registry = pi.pi.AgentRegistry.global();
+		const ref = registry.list().find((each) => each.session?.sessionManager === ctx.sessionManager);
+		return !!ref && registry.awaits.blocksOn(ref.id, "@user", 0);
+	};
+
 	const handle = async (msg: Request, conn: Socket): Promise<object | null> => {
 		const ctx = latest!;
 		const id = ctx.sessionManager.getSessionId();
@@ -251,17 +263,6 @@ export default function inbox(pi: ExtensionAPI): void {
 				if (msg.what === "shell") for (const each of shells.values()) each.abort();
 				else ctx.abort();
 				return { ...info, pending: ctx.hasPendingMessages() };
-			case "steer":
-				if ((!text && !pictured) || !fresh()) return info;
-				try {
-					const content = withPictures(text, msg.images);
-					remember();
-					// Idle, a steer has no turn to cut into and would only wait in the queue (agent-session.ts `sendUserMessage`).
-					await (idle ? pi.sendUserMessage(content) : pi.sendUserMessage(content, { deliverAs: "steer" }));
-					return { ...info, state: idle ? "sent" : "steered" };
-				} catch (error) {
-					return fail(error);
-				}
 			case "model": {
 				const spec = typeof msg.spec === "string" ? msg.spec : "";
 				const model = spec ? ctx.models.resolve(spec) : undefined;
@@ -345,9 +346,11 @@ export default function inbox(pi: ExtensionAPI): void {
 			return fail(error);
 		}
 		remember();
-		const sent = idle ? pi.sendUserMessage(content) : pi.sendUserMessage(content, { deliverAs: "followUp" });
+		// Idle, a steer has no turn to cut into and would only wait in the queue (agent-session.ts `sendUserMessage`).
+		const steer = !idle && msg.steer === true && !waitsOnUser(ctx);
+		const sent = idle ? pi.sendUserMessage(content) : pi.sendUserMessage(content, { deliverAs: steer ? "steer" : "followUp" });
 		void Promise.resolve(sent).catch(() => { });
-		return info;
+		return { ...info, state: idle ? "sent" : steer ? "steered" : "queued" };
 	};
 
 	const serve = (conn: Socket) => {
