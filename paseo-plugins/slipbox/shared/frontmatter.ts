@@ -230,7 +230,7 @@ export function parseWikiInner(inner: string, isEmbed: boolean, raw: string): Wi
 }
 
 /** Compute inline code spans `[start, end)` on a single line so wiki syntax inside backticks is untouched. */
-function inlineCodeSpans(line: string): Array<[number, number]> {
+export function inlineCodeSpans(line: string): Array<[number, number]> {
   const spans: Array<[number, number]> = [];
   let i = 0;
   while (i < line.length) {
@@ -258,7 +258,7 @@ function insideSpans(index: number, spans: ReadonlyArray<[number, number]>): boo
   return false;
 }
 
-function updateFenceState(
+export function updateFenceState(
   line: string,
   fence: { char: string; length: number } | null,
 ): { char: string; length: number } | null {
