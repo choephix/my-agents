@@ -457,13 +457,16 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
 
+  // `tab` is a new object on every tab-state write (an opened fold, a panel-only pick); its
+  // `setModified` keeps its identity. Depending on `tab` would reload the file on each write.
+  const { setModified } = tab;
   const setDirtyFlag = useCallback(
     (next: boolean) => {
       dirtyRef.current = next;
       setDirty(next);
-      tab.setModified(next);
+      setModified(next);
     },
-    [tab],
+    [setModified],
   );
 
   const loadFromDisk = useCallback(async () => {
@@ -508,9 +511,9 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
     });
     return () => {
       unwatch();
-      tab.setModified(false);
+      setModified(false);
     };
-  }, [file, loadFromDisk, setDirtyFlag, tab]);
+  }, [file, loadFromDisk, setDirtyFlag, setModified]);
 
   const fallbackTitle = useMemo(() => file.name.replace(/\.(md|markdown)$/i, ""), [file.name]);
   const currentText = diskText ?? "";
