@@ -52,6 +52,9 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  *                    `autoCompactBufferTokens`; null when omp has no session yet
  *   command, text, key   runs a `/command` the session lists (`commands`) as omp's own prompt does: extension commands,
  *                    prompt templates, skills. Idle only. Answers once it started; what the command says shows in omp.
+ *   note, text, key  files `text` into the session's context without starting a turn (a desk tangent's report).
+ *                    Idle only: omp writes it to the session file at once (`deliverAs: "nextTurn"`); mid-turn it
+ *                    answers `filed: false` without writing, so the caller waits for the turn to end.
  *
  * A subscriber whose socket backs up past 1 MB is dropped; it subscribes again and gets the whole state.
  * Only the main agent listens; a subagent's memos belong to its parent. No timers while idle.
@@ -318,6 +321,16 @@ export default function inbox(pi: ExtensionAPI): void {
 			case "compact":
 				void Promise.resolve(ctx.compact()).catch(() => { });
 				return info;
+			case "note":
+				// Text for the model's context that starts no turn (the desk's tangent report). Idle only: omp then
+				// writes it to the session file at once; during a turn it would sit in memory until the next one.
+				if (!text) return info;
+				if (!idle) return { ...info, filed: false };
+				if (fresh()) {
+					remember();
+					pi.sendMessage({ customType: "desk-note", content: text, display: true }, { deliverAs: "nextTurn" });
+				}
+				return { ...info, filed: true };
 			case "command": {
 				// Only commands this session lists: any other `/word` (omp's built-ins, `/tan`, `/tree`) would reach the
 				// model as plain text.
