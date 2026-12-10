@@ -107,6 +107,8 @@ Machine-specific paths and origins belong outside this public checkout:
 - `~/.config/my-agents/paseo.json`: `{"sourceCheckout":"/home/user/forkspace/paseo-wt/fork"}`
   selects the source used by the mock icon and token generators.
   `PASEO_SOURCE_CHECKOUT` overrides it; a command-line source path overrides both.
+- `~/.config/my-agents/report-blocker.json`: `{"boxes":{"default":"/home/user/notes/slipbox","work":"/home/user/work/.slipbox"}}`
+  picks the slip box the `report-blocker` extension files into, per omp profile.
 - `~/.config/paseo-fork/config.sh`: optional shell settings shared by
   `paseo-fork`, `paseo-fork-sync` and `fork-typecheck-server`. Set
   `PASEO_FORK_BRANCH` and `PASEO_FORK_LABEL` for the branch and version/tag
