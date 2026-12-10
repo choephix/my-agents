@@ -1,6 +1,6 @@
 ---
 name: omp-meta
-description: Operate on agent sessions (OMP, Claude Code, Codex, T3 Code threads): read, list, slice, compare transcripts, resolve session IDs. Use only when the user explicitly asks for this; NEVER infer.
+description: Read, search and compare agent session transcripts (OMP, Claude Code, Codex, T3 Code) and resolve session IDs. Only when Stefan asks about past sessions.
 ---
 
 # omp-meta

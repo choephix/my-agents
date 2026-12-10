@@ -1,6 +1,6 @@
 ---
 name: generate-with-openrouter
-description: "Use only when the user explicitly requests OpenRouter, or explicitly names a bundled OpenRouter model, for image generation or image editing."
+description: "Image generation and editing through OpenRouter, which bills per use. Only when Stefan names OpenRouter or an OpenRouter model."
 ---
 
 # OpenRouter image operations

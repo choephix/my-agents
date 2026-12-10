@@ -14,7 +14,7 @@ If the invocation carries a pasted decision (`Close (n): …` / `Keep (n): …`,
 ## 1. Inventory
 
 ```sh
-python3 <skill-dir>/collect.py /tmp/omp-triage/sessions.json --exclude-session <your own omp session id>
+python3 <skill-dir>/collect.py /tmp2/omp-triage/sessions.json --exclude-session <your own omp session id>
 ```
 
 Covers Paseo agents in every workspace and every running Herdr session (`herdr session list`), both profiles. Done when it prints the session count per app, the RAM the sessions hold, and the machine's available RAM. Each entry has the workspace, tab, last write, `ram_mb` (RSS of the session's omp process plus its children; `null` when no process runs it), first user message, last two user messages, the tails of the last two replies, and live states of the Nilo PRs those replies mention.
@@ -29,13 +29,13 @@ Every claim that a page row makes about the world gets checked against the world
 
 ## 4. Render and verify
 
-Write the page data (shape below) to `/tmp/omp-triage/page.json`, then:
+Write the page data (shape below) to `/tmp2/omp-triage/page.json`, then:
 
 ```sh
-python3 <skill-dir>/render.py /tmp/omp-triage/page.json
+python3 <skill-dir>/render.py /tmp2/omp-triage/page.json
 ```
 
-It publishes a dated page plus the stable `<webshare origin>/pages/omp-close-triage.html` (origin from `~/.config/my-agents/local.md`; `render.py` prints both links). Open it in a browser: console clean, row count equals candidates, one toggle and one section **close all** change the counts and the **RAM freed** tile. Then give Stefan the link, the green/yellow/red counts, the RAM the default selection frees, and the red rows by name in one telegraphic line each. Delete `/tmp/omp-triage/`.
+It publishes a dated page plus the stable `<webshare origin>/pages/omp-close-triage.html` (origin from `~/.config/my-agents/local.md`; `render.py` prints both links). Open it in a browser: console clean, row count equals candidates, one toggle and one section **close all** change the counts and the **RAM freed** tile. Then give Stefan the link, the green/yellow/red counts, the RAM the default selection frees, and the red rows by name in one telegraphic line each. Delete `/tmp2/omp-triage/`.
 
 ## Act on the decision
 

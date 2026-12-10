@@ -12,7 +12,7 @@ with the mock base (its README, "Deceptive simplicity").
 ## Critic
 
 Fable at extra-high thinking, as a shell command because the subagent tool
-can't set its level: `omp -p --model anthropic/claude-fable-5-1:xhigh`.
+can't set its level: `omp -p --model @fable:xhigh`.
 It gets the brief, every round, the engineering notes and the real data,
 and ends with `VERDICT: HAPPY` or `NOT HAPPY` plus must-fixes. Redesign and
 re-review until HAPPY, three rounds at most; each round carries numbered

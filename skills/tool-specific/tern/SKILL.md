@@ -1,6 +1,6 @@
 ---
 name: tern
-description: Control Tern, Stefan's terminal (tabs, panes, sessions): open a tab or split running a command, type into a pane, read its screen, wait for its program, follow events, drive its browser; link Stefan to a pane; or set which theme Tern shows per omp profile, session or host. Works from any shell of user cx, inside a Tern pane or not.
+description: "Control Tern, Stefan's terminal: open tabs or splits running commands, type into and read panes, wait on programs, drive its browser, link Stefan to a pane, or set theme rules."
 ---
 
 # tern

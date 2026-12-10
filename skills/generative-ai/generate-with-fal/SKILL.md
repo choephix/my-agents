@@ -1,6 +1,6 @@
 ---
 name: generate-with-fal
-description: "Use only when the user explicitly requests fal or fal.ai, or explicitly names a bundled Fal model, for image generation, image editing, background removal, upscaling, or 3D generation."
+description: "Image generation and editing, background removal, upscaling and 3D through fal.ai, which bills per use. Only when Stefan names fal or a Fal model."
 ---
 
 # Fal media operations

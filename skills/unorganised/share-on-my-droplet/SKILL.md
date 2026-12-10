@@ -1,6 +1,6 @@
 ---
 name: share-on-my-droplet
-description: Use when the user explicitly asks to publish HTML pages, images, videos, or asset folders publicly on their droplet or public symlink sites (configured in ~/.config/my-agents/local.md).
+description: Publish HTML pages, images, videos or folders publicly on Stefan's droplet or public symlink sites. Only when he asks for a public link.
 ---
 
 Read `~/.config/my-agents/local.md` for the configured public sites, then publish with `~/.agents/skills/share-on-my-droplet/share`:
