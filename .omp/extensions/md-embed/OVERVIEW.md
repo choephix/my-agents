@@ -4,6 +4,8 @@
 
 `![[shot.png]]` (also jpg, gif, webp, avif, svg) shows the picture in the same card, under its file link, as a Markdown image with the absolute path. Other files stay as written.
 
+Footnotes in an embedded file (`phrase[^id]` or `[phrase][^id]` in the text, `[^id]: …` lines with more on lines indented four spaces) show as `phrase[1]`, numbered by first use, and the notes the card uses follow at its end as a numbered list under a rule, notes inside notes included; neither omp's terminal nor Tern's chat Markdown draws footnotes. A `#Heading` or `#L` part brings the notes it uses, wherever in the file they are defined; a range holding only definitions shows them as written. A reference with no definition, or inside code, stays as written. This holds for any embedded `.md` file, captures included; the file itself is untouched, so the slip box desk still draws its own popouts.
+
 An embedded `.md` file whose front matter has `settled:` (a settled slip-box slip) arrives folded in Tern: a `<details>` block whose summary reads `settled`, then the embed. The md-embed plugin draws the card with a gray outline and a tiny `settled` tag above its top right corner, and shows only its file line until the card is clicked open; the tag folds it again. A plain terminal shows the embed open, as before.
 
 ## Slip boxes

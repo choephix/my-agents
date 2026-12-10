@@ -17,6 +17,9 @@
 // in a slip box, embed; anything that does not resolve stays as written.
 // Needs `extensionRenderers.assistantText` on.
 //
+// Footnotes in an embedded file (`phrase[^id]`, `[phrase][^id]`, `[^id]: …`) show as `phrase[1]` with the notes
+// it uses as a numbered list under a rule at the card's end, since neither the terminal nor Tern draws footnotes.
+//
 // Boxes: `boxes[].path` in the slip box desk's `~/.config/slipbox-desk/settings.json`, re-read when the file changes.
 import type { Dirent } from "node:fs";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
@@ -269,7 +272,7 @@ export function fencedLines(lines: readonly string[]): boolean[] {
 }
 
 /** The slice of `lines` a fragment names and the label suffix for it; undefined when it names nothing. */
-export function slice(lines: string[], fragment: string | undefined): { lines: string[]; label: string } | undefined {
+export function slice(lines: readonly string[], fragment: string | undefined): { lines: string[]; label: string } | undefined {
 	if (!fragment) {
 		let start = 0;
 		if (lines[0] === "---") {
@@ -302,6 +305,92 @@ export function slice(lines: string[], fragment: string | undefined): { lines: s
 		return { lines: lines.slice(i + 1, end), label: ` · ${heading[2]!.trim()}` };
 	}
 	return undefined;
+}
+
+const NOTE_DEFINITION = /^ {0,3}\[\^([^\]\s]+)\]:[ \t]*(.*)$/;
+const NOTE_INDENT = /^(?: {4}|\t)/;
+// A link or choice destination (kept as written), `[phrase][^id]` (a phrase never starts with `^`, so `[^a][^b]`
+// stays two references), or a bare `[^id]`.
+const NOTE_REFERENCE = /\]\((?:<[^>\n]*>|[^)\s]*)\)|\[(?!\^)([^[\]\n]+)\]\[\^([^\]\s]+)\]|\[\^([^\]\s]+)\]/g;
+// A line that starts a block of its own, so it never carries on the first paragraph of a definition above it.
+const NOTE_BLOCK = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|<\/?(?:details|summary)\b|\|)/i;
+
+/**
+ * The file's footnote definitions (`[^id]: …` outside fences, running on over lines indented four spaces or a tab,
+ * blank lines between them included; the first of an id counts) and its lines with every definition line blanked,
+ * so line numbers and `#L` ranges stay put.
+ */
+export function readNotes(lines: readonly string[]): { lines: readonly string[]; notes: Map<string, string[]> } {
+	const notes = new Map<string, string[]>();
+	if (!lines.some(line => line.includes("[^"))) return { lines, notes };
+	const out = [...lines];
+	const fenced = fencedLines(lines);
+	// Whether the next non-blank line after `i` is indented, so a blank line at `i` stays inside the definition.
+	const indentedNext = (i: number) => {
+		while (++i < lines.length) if (lines[i]!.trim()) return NOTE_INDENT.test(lines[i]!);
+		return false;
+	};
+	let body: string[] | undefined;
+	let lazy = false;
+	for (let i = 0; i < lines.length; i++) {
+		const line = lines[i]!;
+		if (body) {
+			const blank = !line.trim();
+			const on = blank
+				? indentedNext(i)
+				: NOTE_INDENT.test(line) || (lazy && !fenced[i] && !NOTE_DEFINITION.test(line) && !NOTE_BLOCK.test(line));
+			if (on) {
+				lazy &&= !blank && !NOTE_INDENT.test(line);
+				body.push(line.replace(NOTE_INDENT, ""));
+				out[i] = "";
+				continue;
+			}
+			body = undefined;
+		}
+		const definition = !fenced[i] && NOTE_DEFINITION.exec(line);
+		if (!definition) continue;
+		body = [definition[2]!];
+		lazy = true;
+		if (!notes.has(definition[1]!)) notes.set(definition[1]!, body);
+		out[i] = "";
+	}
+	return { lines: out, notes };
+}
+
+/**
+ * `lines` with each footnote reference outside code numbered by first use (`phrase[^id]` and `[phrase][^id]` both
+ * become `phrase[2]`, brackets escaped; superscripts misread after a number, `2026¹`, and side by side, `¹²`), and
+ * `list`, a rule and the notes they use as a numbered list, notes inside notes included; empty when none is used.
+ * Neither omp's terminal nor Tern's chat Markdown draws footnotes. A reference to an id with no definition stays as written.
+ */
+export function numberNotes(lines: readonly string[], notes: ReadonlyMap<string, string[]>): { body: readonly string[]; list: string[] } {
+	if (!notes.size) return { body: lines, list: [] };
+	const order: string[] = [];
+	const number = (text: readonly string[]) => {
+		const fenced = fencedLines(text);
+		return text.map((line, i) => {
+			if (fenced[i] || !line.includes("[^")) return line;
+			const { plain, restore } = maskCode(line);
+			const numbered = plain.replace(NOTE_REFERENCE, (whole, phrase: string | undefined, a?: string, b?: string, at?: number) => {
+				const id = a ?? b;
+				if (!id || !notes.has(id) || plain[at! - 1] === "\\") return whole;
+				const n = order.includes(id) ? order.indexOf(id) + 1 : order.push(id);
+				return `${phrase ?? ""}\\[${n}\\]`;
+			});
+			return restore(numbered);
+		});
+	};
+	const body = number(lines);
+	const list: string[] = [];
+	if (!order.length) return { body, list };
+	list.push("---", "");
+	for (let i = 0; i < order.length; i++) {
+		const marker = `${i + 1}. `;
+		const indent = " ".repeat(marker.length);
+		const note = number(notes.get(order[i]!)!);
+		note.forEach((line, j) => list.push(j === 0 ? marker + line : line.trim() ? indent + line : ""));
+	}
+	return { body, list };
 }
 
 function link(label: string, path: string, title?: string): string {
@@ -343,18 +432,28 @@ function embedBlock(raw: string, opts: RenderOptions, stack: readonly string[]):
 	if (!target || !MARKDOWN.test(target.path) || stack.includes(target.path)) return undefined;
 	const all = readLines(target.path);
 	if (!all) return undefined;
-	const part = slice(all, target.fragment);
+	// Footnotes: definitions leave the text (blanked, so `#L` ranges hold) and come back numbered after it.
+	const read = readNotes(all);
+	let notes = read.notes;
+	let part = slice(read.lines, target.fragment);
 	if (!part) return undefined;
+	// A range holding only definitions shows them as written.
+	if (notes.size && !part.lines.some(line => line.trim())) {
+		part = slice(all, target.fragment)!;
+		notes = new Map();
+	}
 
 	let body = part.lines;
 	const cut = body.length - MAX_LINES;
 	if (cut > 0) body = body.slice(0, MAX_LINES);
 	while (body.length && body[body.length - 1]!.trim() === "") body = body.slice(0, -1);
+	const numbered = numberNotes(body, notes);
 	const inner = [...stack, target.path];
-	const rendered =
-		inner.length >= MAX_DEPTH ? linkOnly(body.join("\n"), { file: target.path, cwd: opts.cwd }) : transform(body.join("\n"), opts, inner);
-	const lines = rendered.split("\n");
+	const render = (text: readonly string[]) =>
+		(inner.length >= MAX_DEPTH ? linkOnly(text.join("\n"), { file: target.path, cwd: opts.cwd }) : transform(text.join("\n"), opts, inner)).split("\n");
+	const lines = render(numbered.body);
 	if (cut > 0) lines.push("", `*… ${cut} more lines in ${link(basename(target.path), target.path)}*`);
+	if (numbered.list.length) lines.push("", ...render(numbered.list));
 
 	const label = target.alias ?? `${basename(target.path)}${part.label}`;
 	const header = link(label, target.path, EMBED_TITLE);
