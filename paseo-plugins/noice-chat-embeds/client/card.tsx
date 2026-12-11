@@ -2,11 +2,13 @@ import { useRpc } from "@getpaseo/plugin/client";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Markdown } from "@getpaseo/plugin/client/ui";
-import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { z } from "zod";
+import { formatNumberedFootnotes, markFootnoteLinks, readFootnotes } from "../shared/footnotes";
 import { embedKind, isMarkdownPath, readEmbedAsset, readEmbedFile } from "../shared/preferences";
 import { cardColors } from "./card-colors";
+import { FootnoteScope } from "./footnotes";
 import { useWikiLinks } from "./markdown";
 import { embedsAsLinks, parseMessage, type Piece, splitFolds } from "./parse";
 import { checkSvg, svgDataUri, unescapeSvg } from "./svg";
@@ -244,9 +246,19 @@ function Fade({ background, onPress }: { background: string; onPress?: () => voi
   );
 }
 
-/** Markdown with its wiki links linked, box names through the slip boxes, starting with the box of `from`. */
+/** The footnotes of the embedded file around, for its runs, fold summaries and notes (web only). */
+const FootnoteContext = createContext<ReadonlyMap<string, string> | null>(null);
+const NO_NOTES: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Markdown with its wiki links linked, box names through the slip boxes, starting with the box of `from`, and its
+ * footnote references as links to the embedded file's notes.
+ */
 function LinkedMarkdown({ text, agentId, from }: { text: string; agentId: string; from?: string }) {
-  return <Markdown>{useWikiLinks(text, true, agentId, from)}</Markdown>;
+  const notes = useContext(FootnoteContext);
+  const linked = useWikiLinks(text, true, agentId, from);
+  const marked = useMemo(() => (notes?.size ? markFootnoteLinks(linked, notes) : linked), [linked, notes]);
+  return <Markdown>{marked}</Markdown>;
 }
 
 interface FrameProps {
@@ -352,6 +364,13 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
     `text\n${agentId}\n${from}\n${data.path}\n${data.lineStart}\n${data.lineEnd}\n${data.heading}`,
   );
   const ok = result?.status === "ok" ? result : null;
+  const markdown = ok !== null && (isMarkdownPath(data.path) || isMarkdownPath(ok.path));
+  // Footnote definitions leave the text: on web its references open them as popouts; phones number them at the end.
+  const { body, notes } = useMemo(() => {
+    if (!ok || !markdown || ok.skipFootnotes) return { body: ok?.text ?? "", notes: NO_NOTES };
+    const read = readFootnotes(ok.text, ok.footnotes);
+    return Platform.OS === "web" ? read : { body: formatNumberedFootnotes(read.body, read.notes), notes: NO_NOTES };
+  }, [ok, markdown]);
   // A file inside itself, at any depth, is not drawn again.
   const loop = ok !== null && stack.includes(ok.path);
   const settled = ok?.settled === true && !loop;
@@ -397,8 +416,16 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
             style={{ maxHeight: expanded ? bodyHeight : FOLDED_TEXT_HEIGHT }}
             contentContainerStyle={{ paddingHorizontal: 9, paddingBottom: 8 }}
           >
-            {isMarkdownPath(data.path) || isMarkdownPath(ok.path) ? (
-              <EmbeddedMarkdown text={ok.text} agentId={agentId} theme={theme} bodyHeight={bodyHeight} stack={[...stack, ok.path]} foldKey={stateKey} />
+            {markdown ? (
+              <FootnoteContext.Provider value={notes}>
+                <FootnoteScope
+                  notes={notes}
+                  theme={theme}
+                  renderNote={(note) => <LinkedMarkdown text={note} agentId={agentId} from={ok.path} />}
+                >
+                  <EmbeddedMarkdown text={body} agentId={agentId} theme={theme} bodyHeight={bodyHeight} stack={[...stack, ok.path]} foldKey={stateKey} />
+                </FootnoteScope>
+              </FootnoteContext.Provider>
             ) : (
               <Text selectable style={{ color: theme.colors.foreground, fontFamily: MONO, fontSize: CODE_SIZE, lineHeight: 17 }}>
                 {ok.text}

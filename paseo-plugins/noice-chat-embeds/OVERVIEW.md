@@ -31,6 +31,20 @@ Limits:
 - A fold opened inside a card that is still short (**▾ More** not pressed) can push its text under the card's fade; **▾ More** shows it.
 - The same file embedded twice in one chat shares its open folds, as it shares **▾ More**.
 
+## Footnotes
+
+Footnotes are written as the slip-box desk reads them: `phrase[^id]` or `[exact phrase][^id]` in the text, and `[^id]: the note` on a line of its own, more of the note on lines indented four spaces (any Markdown: links, code, lists, further `[^id]` references). Paseo's own Markdown has no footnotes: it shows a `[^id]: …` line as written, and hides a one-word `[^id]: word` line altogether.
+
+In an embedded Markdown file, and in a finished reply's own text, the definitions leave the text and each reference becomes a phrase with a dotted underline in the text's own colour. A bare `phrase[^id]` underlines back to the start of its clause: after punctuation and a space, a spaced dash, `(`, a link or the previous reference. `[exact phrase][^id]` underlines just that phrase. With no phrase left (`[link](url)[^id]`, `[^a][^b]`), the reference shows as a small raised number. A reference to a note the file doesn't define shows its phrase faint and italic and opens nothing; a bare one stays as written. References inside code, link targets and escaped `\[^id]` stay as written.
+
+- **Desktop and web app:** a click on a phrase opens its note in a small card right under it (above it when there's no room below), and the phrase takes the accent colour while its note is open. A phrase inside a note adds its note below in the same column; clicking it again closes that note, and another phrase in the same note replaces the notes below. A click anywhere outside the column closes every note, Esc closes the last one, and a note's × closes it and the ones below it. While notes are open, a click on another phrase in the text first closes the column; a second click opens the new one.
+- **iOS and Android:** plugins can't take a link's tap there, so references show numbered, `phrase[1]`, and the notes used follow at the end under a rule as a numbered list, notes inside notes included.
+- **`#Heading` and `#L` embeds, and files cut short:** the notes a part uses come with it from the rest of the file, nested ones too.
+- **Nested embeds:** each embedded file opens its own notes, even when the outer file uses the same ids.
+- **Left as written:** files in a `captures/` or `attachments/` folder, and files whose front matter says `kind: capture` or `kind: manual`; replies while they stream.
+
+Footnotes follow the main **Enable file embeds** switch. Nothing runs while no note is open: each text with notes listens for clicks on its own links, and Esc is listened for only while a note is open.
+
 ## Slip boxes
 
 The slip boxes are the folders the slip-box desk lists in `~/.config/slipbox-desk/settings.json`, under `boxes[].path` (a leading `~` is the home folder). The plugin has no setting of its own for them. The file is read again whenever it changes; a listed folder that doesn't exist is skipped, and a missing or broken file means no boxes. A box may be a dot-folder such as `<project>/.slipbox`.

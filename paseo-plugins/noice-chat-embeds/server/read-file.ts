@@ -16,6 +16,7 @@ import {
   vaultFileName,
   type EmbedReadErrorCode,
 } from "../shared/preferences";
+import { pickUsedFootnotes, readFootnotes } from "../shared/footnotes";
 
 /** Most text a card receives. */
 const MAX_BYTES = 64 * 1024;
@@ -272,16 +273,34 @@ export async function readAsset(
 const FENCE = /^\s*(?:>\s?)*\s*(`{3,}|~{3,})/;
 const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 const SETTLED_FIELD = /^settled:[ \t]*[^\s#]/;
+/** Words as someone wrote them (a capture, a note Stefan wrote on the desk), where a `[^id]:` line must stay. */
+const LITERAL_KIND = /^kind:[ \t]*["']?(?:capture|manual)["']?[ \t]*(?:#.*)?$/i;
 
-/** Whether a Markdown file's front matter has a non-empty `settled:` field (a settled slip-box slip). */
-function isSettledFrontMatter(lines: readonly string[]): boolean {
+/** Whether a Markdown file's front matter has a line matching `field` (`settled:`, `kind: capture`). */
+function frontMatterHas(lines: readonly string[], field: RegExp): boolean {
   if (lines[0] !== "---") return false;
   let found = false;
   for (let i = 1; i < lines.length; i++) {
     if (lines[i] === "---") return found;
-    if (SETTLED_FIELD.test(lines[i])) found = true;
+    if (field.test(lines[i])) found = true;
   }
   return false;
+}
+
+/** A slip-box capture or dropped file, as the slip-box desk tells them by folder. */
+function inLiteralFolder(real: string): boolean {
+  const folder = path.basename(path.dirname(real));
+  return folder === "captures" || folder === "attachments";
+}
+
+/**
+ * A Markdown answer's footnote fields: `skipFootnotes` for words kept as written, else the definitions of `whole`
+ * (the file's text, null when the answer holds all of it) that `text` opens.
+ */
+function footnoteFields(literal: boolean, text: string, whole: string | null): { skipFootnotes?: true; footnotes?: Record<string, string> } {
+  if (literal) return { skipFootnotes: true };
+  const footnotes = whole === null ? undefined : pickUsedFootnotes(text, readFootnotes(whole).notes);
+  return footnotes ? { footnotes } : {};
 }
 
 /**
@@ -330,7 +349,8 @@ async function readSection(real: string, size: number, heading: string): Promise
   let from = headingLine;
   while (from < to && !lines[from].trim()) from++;
   while (to > from && !lines[to - 1].trim()) to--;
-  const settled = isMarkdownPath(real) && isSettledFrontMatter(lines) ? { settled: true } : {};
+  const markdown = isMarkdownPath(real);
+  const settled = markdown && frontMatterHas(lines, SETTLED_FIELD) ? { settled: true } : {};
   if (from === to) return { status: "ok", path: real, lineStart: headingLine, lineEnd: headingLine, text: "", truncated: false, ...settled };
   let last = from;
   let bytes = 0;
@@ -338,7 +358,8 @@ async function readSection(real: string, size: number, heading: string): Promise
   // One endless first line: show its beginning.
   const text = last === from ? lines[from].slice(0, MAX_BYTES) : lines.slice(from, last).join("\n");
   last = Math.max(last, from + 1);
-  return { status: "ok", path: real, lineStart: from + 1, lineEnd: last, text, truncated: last < to, ...settled };
+  const notes = markdown ? footnoteFields(inLiteralFolder(real) || frontMatterHas(lines, LITERAL_KIND), text, lines.join("\n")) : {};
+  return { status: "ok", path: real, lineStart: from + 1, lineEnd: last, text, truncated: last < to, ...settled, ...notes };
 }
 
 export async function readFileWindow(
@@ -364,6 +385,7 @@ export async function readFileWindow(
   const markdown = isMarkdownPath(real);
   let frontMatter: "init" | "in" | "done" = markdown ? "init" : "done";
   let fmSettled = false;
+  let fmLiteral = false;
   let fmClosed = false;
   const decoder = new StringDecoder("utf8");
 
@@ -377,6 +399,8 @@ export async function readFileWindow(
         fmClosed = true;
       } else if (SETTLED_FIELD.test(text)) {
         fmSettled = true;
+      } else if (LITERAL_KIND.test(text)) {
+        fmLiteral = true;
       }
     }
     if (lineNo >= start) {
@@ -435,5 +459,16 @@ export async function readFileWindow(
     if (first === lines.length) first = 0;
   }
   const settled = fmClosed && fmSettled ? { settled: true } : {};
-  return { status: "ok", path: real, lineStart: start + first, lineEnd: start + lines.length - 1, text: lines.slice(first).join("\n"), truncated, ...settled };
+  const text = lines.slice(first).join("\n");
+  let notes = {};
+  if (markdown) {
+    const literal = inLiteralFolder(real) || (fmClosed && fmLiteral);
+    // A whole file holds its definitions; a range or a cut-short file brings those it uses from the rest.
+    let whole: string | null = null;
+    if (!literal && (input.lineStart !== undefined || truncated) && file.size <= MAX_SCAN_BYTES && text.includes("[^")) {
+      whole = await readFile(real, "utf8").catch(() => null);
+    }
+    notes = footnoteFields(literal, text, whole);
+  }
+  return { status: "ok", path: real, lineStart: start + first, lineEnd: start + lines.length - 1, text, truncated, ...settled, ...notes };
 }

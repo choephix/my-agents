@@ -2,9 +2,11 @@ import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { useRpc } from "@getpaseo/plugin/client";
 import { Markdown, StreamedText } from "@getpaseo/plugin/client/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { z } from "zod";
+import { formatNumberedFootnotes, markFootnoteLinks } from "../shared/footnotes";
 import { readChatRepo, resolveVaultNames } from "../shared/preferences";
+import { FootnoteScope } from "./footnotes";
 import { hasMath, useMath } from "./math";
 import { addColorSwatches, linkIssueRefs, linkWikiLinks, vaultWikiNames } from "./parse";
 import { swatch, SWATCHES } from "./web";
@@ -12,6 +14,8 @@ import { swatch, SWATCHES } from "./web";
 export const markdownSchema = z.object({
   text: z.string(),
   phase: z.enum(["streaming", "complete"]),
+  /** The reply's footnote definitions this text opens; the transformer took them out of the text. */
+  footnotes: z.record(z.string(), z.string()).optional(),
 });
 
 type MarkdownData = z.output<typeof markdownSchema>;
@@ -48,8 +52,15 @@ export function useWikiLinks(text: string, active: boolean, agentId: string, fro
   return useMemo(() => linkWikiLinks(text, { vaultPaths: paths }), [text, paths]);
 }
 
-export function MarkdownChunk({ item, agentId }: PluginTimelineItemProps<MarkdownData>) {
-  const { phase } = item.data;
+/** A note of a reply's footnote: its wiki links linked, its own footnote references as links. */
+function ReplyNote({ text, notes, agentId }: { text: string; notes: ReadonlyMap<string, string>; agentId: string }) {
+  const linked = useWikiLinks(text, true, agentId);
+  return <Markdown>{useMemo(() => markFootnoteLinks(linked, notes), [linked, notes])}</Markdown>;
+}
+
+export function MarkdownChunk({ item, agentId, theme }: PluginTimelineItemProps<MarkdownData>) {
+  const { phase, footnotes } = item.data;
+  const notes = useMemo(() => new Map(Object.entries(footnotes ?? {})), [footnotes]);
   // The transformer leaves wiki links to box names to this pass, which looks them up in the slip boxes.
   const text = useWikiLinks(item.data.text, phase === "complete", agentId);
   const readRepo = useRpc(readChatRepo);
@@ -69,13 +80,20 @@ export function MarkdownChunk({ item, agentId }: PluginTimelineItemProps<Markdow
     return () => { live = false; };
   }, [agentId, wantsRepo, readRepo]);
   // GitHub's /issues/N redirects to /pull/N when N is a pull request.
+  // Footnotes after the links (which end a phrase) and before swatches: on web as links that open popouts, on phones numbered.
   const linked = useMemo(() => {
     const issues = repo && wantsRepo ? linkIssueRefs(text, (n) => `[#${n}](${repo}/issues/${n})`) : text;
-    return SWATCHES ? addColorSwatches(issues, swatch) : issues;
-  }, [repo, text, wantsRepo]);
+    const noted = !notes.size ? issues : Platform.OS === "web" ? markFootnoteLinks(issues, notes) : formatNumberedFootnotes(issues, notes);
+    return SWATCHES ? addColorSwatches(noted, swatch) : noted;
+  }, [repo, text, wantsRepo, notes]);
   const mathRef = useRef<View>(null);
   useMath(mathRef, linked);
   if (phase === "streaming") return <StreamedText text={item.data.text} phase="streaming" />;
   // The wrapper is only for messages with formulas: `useMath` finds their code spans under it.
-  return hasMath(linked) ? <View ref={mathRef}><Markdown>{linked}</Markdown></View> : <Markdown>{linked}</Markdown>;
+  const body = hasMath(linked) ? <View ref={mathRef}><Markdown>{linked}</Markdown></View> : <Markdown>{linked}</Markdown>;
+  return (
+    <FootnoteScope notes={notes} theme={theme} renderNote={(note) => <ReplyNote text={note} notes={notes} agentId={agentId} />}>
+      {body}
+    </FootnoteScope>
+  );
 }

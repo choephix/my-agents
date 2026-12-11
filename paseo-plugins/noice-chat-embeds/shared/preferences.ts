@@ -85,6 +85,10 @@ export const readEmbedFile = defineRpc({
       truncated: z.boolean(),
       /** Markdown file whose front matter carries a non-empty `settled:` field (a settled slip-box slip). */
       settled: z.boolean().optional(),
+      /** A slice or cut-short file's footnote definitions from the rest of the file, those `text` opens. */
+      footnotes: z.record(z.string(), z.string()).optional(),
+      /** A capture, an attachment or a manual note (folder or front matter `kind:`): its `[^id]` stays as written. */
+      skipFootnotes: z.boolean().optional(),
     }),
     readError,
   ]),

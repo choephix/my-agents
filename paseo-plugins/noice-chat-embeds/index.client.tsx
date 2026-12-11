@@ -13,6 +13,7 @@ import { addColorSwatches, escapeChoiceTargets, linkIssueRefs, linkWikiLinks, pa
 import { type FeatureSwitch, featureSwitch } from "./client/feature-switch";
 import { startLinkClicks } from "./client/link-clicks";
 import { installStyles, SWATCHES } from "./client/web";
+import { hasFootnotes, pickUsedFootnotes, readFootnotes } from "./shared/footnotes";
 import { DEFAULTS, type Preferences, preferences } from "./shared/preferences";
 
 /** Timeline rows and page clicks have no navigation; agent cards and links open their chat through this screen. */
@@ -174,10 +175,13 @@ export default function contribute(client: PluginClientContext) {
       // Swatches show in finished replies only; while streaming such a chunk would lose its Markdown.
       const hasHex = SWATCHES && phase === "complete" && /#[\da-f]{3}/i.test(item.text) && addColorSwatches(item.text, () => "x") !== item.text;
       const hasSvg = svg && SVG_FENCE.test(item.text);
-      if (!hasEmbed && text === item.text && !hasRef && !hasHex && !hasSvg && !hasVaultName) return undefined;
-      const segments = parseMessage(text, { svg });
+      // Footnote definitions leave the finished reply; each Markdown row carries the notes its text opens.
+      const footnotes = phase === "complete" && hasFootnotes(text) ? readFootnotes(text) : null;
+      const hasFn = footnotes !== null && footnotes.notes.size > 0;
+      if (!hasEmbed && text === item.text && !hasRef && !hasHex && !hasSvg && !hasVaultName && !hasFn) return undefined;
+      const segments = parseMessage(hasFn ? footnotes.body : text, { svg });
       // Unchanged text (half-typed or code-only embeds, unclosed ```svg, no wiki link, `#123`, hex or broken choice) keeps Paseo's own rendering.
-      if (!hasRef && !hasHex && !hasVaultName && segments.length === 1 && segments[0].kind === "markdown" && segments[0].text === item.text) return undefined;
+      if (!hasRef && !hasHex && !hasVaultName && !hasFn && segments.length === 1 && segments[0].kind === "markdown" && segments[0].text === item.text) return undefined;
       // No `id` on the rows: Paseo then uses `<source message id>/<index>`, unique across the chat.
       // Its chat list keys each row's measured height by id; the parser's per-message ids
       // (`markdown-0`, `embed-0`) repeated in every converted message, rows fought over one height
@@ -202,11 +206,12 @@ export default function contribute(client: PluginClientContext) {
             };
             return { type: "plugin" as const, kind: "message-embeds-card", version: 1, data };
           }
+          const notes = hasFn ? pickUsedFootnotes(segment.text, footnotes.notes) : undefined;
           return {
             type: "plugin" as const,
             kind: "message-embeds-markdown",
             version: 1,
-            data: { text: segment.text, phase },
+            data: { text: segment.text, phase, ...(notes ? { footnotes: notes } : {}) },
           };
         }),
       };
