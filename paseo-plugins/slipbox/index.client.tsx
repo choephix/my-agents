@@ -3,6 +3,7 @@ import { CaptureSlipScreen } from "./client/capture-screen";
 import { SlipboxSettingsScreen } from "./client/settings";
 import { SlipFilePanel } from "./client/slip-panel";
 import { createSlipCreatedRenderer } from "./client/timeline-row";
+import { installFootnoteStyles } from "./client/web";
 import { slipAttachmentSource } from "./shared/attachments";
 import { parseSlipCommandInput } from "./shared/frontmatter";
 import {
@@ -13,6 +14,7 @@ import {
 
 export default function contribute(client: PluginClientContext) {
   const cleanups = [
+    installFootnoteStyles(),
     client.addAttachmentSource(slipAttachmentSource),
     client.addFilePanel({
       id: "slip",

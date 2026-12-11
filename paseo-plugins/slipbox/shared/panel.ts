@@ -18,6 +18,14 @@ export const resolvedWikiTargetSchema = z.object({
   previewMarkdown: z.string().optional(),
 });
 
+/**
+ * Whether a slip's footnotes stay as written: captures, dropped files (`attachments/`) and notes Stefan wrote on the
+ * desk (`kind: manual`) are words as someone wrote them, as the slip-box desk reads them.
+ */
+export function keepsFootnotesLiteral(folder: string | null, kind: string | undefined): boolean {
+  return folder === "captures" || folder === "attachments" || kind === "capture" || kind === "manual";
+}
+
 export const backlinkEntrySchema = z.object({
   path: z.string(),
   relativePath: z.string(),
@@ -52,6 +60,8 @@ export const resolveSlipContextRpc = defineRpc({
     wikiName: z.string().nullable(),
     resolved: z.record(z.string(), resolvedWikiTargetSchema),
     embedPreviews: z.record(z.string(), z.string()),
+    /** By embed key, as `embedPreviews`: the footnote definitions a slice or a clipped preview uses from its slip. */
+    embedFootnotes: z.record(z.string(), z.record(z.string(), z.string())).optional(),
     backlinks: z.array(backlinkEntrySchema),
   }),
 });

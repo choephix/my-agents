@@ -7,6 +7,8 @@ import {
   type ResolvedWikiTarget,
   rewriteInlineWikiLinks,
 } from "../shared/frontmatter";
+import { pickUsedFootnotes, readFootnotes } from "../shared/footnotes";
+import { keepsFootnotesLiteral } from "../shared/panel";
 import type { SlipIndex, SlipRecord } from "./index";
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
@@ -208,6 +210,8 @@ export interface ResolveSlipContextResult {
   wikiName: string | null;
   resolved: Record<string, ResolvedWikiTarget>;
   embedPreviews: Record<string, string>;
+  /** By embed key, as `embedPreviews`: the footnote definitions a slice or a clipped preview uses from its slip. */
+  embedFootnotes?: Record<string, Record<string, string>>;
   backlinks: Array<{
     path: string;
     relativePath: string;
@@ -308,6 +312,7 @@ export async function resolveSlipContext({
   }
 
   const embedPreviews: Record<string, string> = {};
+  const embedFootnotes: Record<string, Record<string, string>> = {};
   for (const req of embedRequests) {
     const key = `${req.target}#${req.fragment}`;
     if (embedPreviews[key] !== undefined) continue;
@@ -343,14 +348,26 @@ export async function resolveSlipContext({
       snippet = parsed.contentWithoutFrontMatter;
     }
 
-    // Resolve nested wiki links inside the embedded preview so they remain clickable.
-    const nestedRefs = extractWikiReferences(snippet);
+    // A part of a slip, or one cut short, brings the footnote definitions it uses from the rest of the slip.
+    const clipped = clipPreview(snippet);
+    const carried =
+      (req.fragment || clipped !== snippet) && !keepsFootnotesLiteral(slip.folder, slip.kind)
+        ? pickUsedFootnotes(clipped, readFootnotes(raw).notes)
+        : undefined;
+
+    // Resolve nested wiki links inside the embedded preview and its notes so they remain clickable.
+    const nestedRefs = extractWikiReferences(carried ? `${snippet}\n${Object.values(carried).join("\n")}` : snippet);
     const nestedMap: Record<string, ResolvedWikiTarget> = {};
     for (const nestedTarget of nestedRefs.linkTargets) {
       const found = resolveSingle(nestedTarget);
       if (found) nestedMap[nestedTarget] = toResolvedTarget(found);
     }
     embedPreviews[key] = clipPreview(rewriteInlineWikiLinks(snippet, nestedMap));
+    if (carried) {
+      embedFootnotes[key] = Object.fromEntries(
+        Object.entries(carried).map(([id, note]) => [id, rewriteInlineWikiLinks(note, nestedMap)]),
+      );
+    }
   }
 
   const backlinks: ResolveSlipContextResult["backlinks"] = [];
@@ -391,6 +408,7 @@ export async function resolveSlipContext({
     wikiName,
     resolved,
     embedPreviews,
+    embedFootnotes,
     backlinks,
   };
 }

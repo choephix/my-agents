@@ -36,9 +36,11 @@ import {
   splitSlipFolds,
 } from "../shared/frontmatter";
 import { hasWholeLine, readChoices, restingStates, toggleChoiceText } from "../shared/choices";
-import { resolveOwnerChatRpc, resolveSlipContextRpc } from "../shared/panel";
+import { formatNumberedFootnotes, markFootnoteLinks, readFootnotes } from "../shared/footnotes";
+import { keepsFootnotesLiteral, resolveOwnerChatRpc, resolveSlipContextRpc } from "../shared/panel";
 import { ChoiceBar, type ChoiceBarRow } from "./choice-bar";
 import { revealChoice, useChoiceLinks } from "./choices";
+import { FootnoteScope } from "./footnotes";
 
 const tabViewSchema = z.object({
   view: z.enum(["preview", "source"]),
@@ -88,6 +90,7 @@ interface SlipContextData {
   wikiName: string | null;
   resolved: Record<string, ResolvedWikiTarget>;
   embedPreviews: Record<string, string>;
+  embedFootnotes?: Record<string, Record<string, string>>;
   backlinks: Array<{
     path: string;
     relativePath: string;
@@ -145,13 +148,17 @@ function isHttpUrl(value: string): boolean {
 function EmbeddedSlipCard({
   segment,
   scope,
+  extraNotes,
   theme,
 }: {
   segment: Extract<SlipBodySegment, { kind: "embed" }>;
   scope: string;
+  /** Footnote definitions from the rest of the embedded slip, for a part of it. */
+  extraNotes?: Readonly<Record<string, string>>;
   theme: PluginTheme;
 }) {
   const { resolved, fragment, label } = segment;
+  const folder = resolved.relativePath.split("/")[0] ?? null;
   const isSettled = Boolean(resolved.settled);
   const [expanded, setExpanded] = useState(!isSettled);
 
@@ -268,7 +275,14 @@ function EmbeddedSlipCard({
       {expanded ? (
         <View style={styles.body}>
           {resolved.previewMarkdown ? (
-            <SlipBody text={resolved.previewMarkdown} scope={scope} resolved={NO_TARGETS} theme={theme} />
+            <SlipDocument
+              text={resolved.previewMarkdown}
+              literal={keepsFootnotesLiteral(folder, resolved.kind)}
+              extraNotes={extraNotes}
+              scope={scope}
+              resolved={NO_TARGETS}
+              theme={theme}
+            />
           ) : (
             <Text style={styles.emptyText}>Empty note.</Text>
           )}
@@ -280,6 +294,10 @@ function EmbeddedSlipCard({
 
 const NO_TARGETS: Readonly<Record<string, ResolvedWikiTarget>> = {};
 const BODY_SCOPE = "body";
+const NO_NOTES: ReadonlyMap<string, string> = new Map();
+
+/** The footnotes of the slip text around (the panel's slip or an embedded one): its runs and fold summaries link them. */
+const FootnoteContext = createContext<ReadonlyMap<string, string>>(NO_NOTES);
 
 /** Which folds are open, kept with the tab so a reload or a new round keeps what the reader opened. */
 interface FoldMemory {
@@ -323,7 +341,39 @@ interface SlipBodyProps {
   scope: string;
   resolved: Readonly<Record<string, ResolvedWikiTarget>>;
   embedPreviews?: Readonly<Record<string, string>>;
+  /** By embed key, as `embedPreviews`: the footnote definitions a slice of an embedded slip uses. */
+  embedFootnotes?: Readonly<Record<string, Record<string, string>>>;
   theme: PluginTheme;
+}
+
+/**
+ * One slip's text, the panel's or an embedded one's: its footnote definitions leave the text, and on web its
+ * references open them as popouts (client/footnotes.tsx); phones number them at the end. `literal` (a capture, a
+ * dropped file, a manual note) keeps `[^id]` as written. `extraNotes` adds definitions from the rest of a slip a part
+ * of it is embedded from.
+ */
+function SlipDocument({
+  text,
+  literal,
+  extraNotes,
+  ...rest
+}: SlipBodyProps & { literal: boolean; extraNotes?: Readonly<Record<string, string>> }) {
+  const { body, notes } = useMemo(() => {
+    if (literal) return { body: text, notes: NO_NOTES };
+    const read = readFootnotes(text, extraNotes);
+    return Platform.OS === "web" ? read : { body: formatNumberedFootnotes(read.body, read.notes), notes: NO_NOTES };
+  }, [text, literal, extraNotes]);
+  return (
+    <FootnoteContext.Provider value={notes}>
+      <FootnoteScope
+        notes={notes}
+        theme={rest.theme}
+        renderNote={(note) => <SlipBody {...rest} text={note} scope={`${rest.scope}\nfootnote`} />}
+      >
+        <SlipBody {...rest} text={body} />
+      </FootnoteScope>
+    </FootnoteContext.Provider>
+  );
 }
 
 /** Slip Markdown with its `<details>` folds drawn closed until clicked, and its `![[slip]]` embeds as cards. */
@@ -342,8 +392,16 @@ function SlipBody({ text, scope, ...rest }: SlipBodyProps) {
   );
 }
 
-function SlipRun({ text, scope, resolved, embedPreviews, theme }: SlipBodyProps) {
-  const segments = useMemo(() => segmentSlipBody(text, resolved, embedPreviews), [text, resolved, embedPreviews]);
+function SlipRun({ text, scope, resolved, embedPreviews, embedFootnotes, theme }: SlipBodyProps) {
+  const notes = useContext(FootnoteContext);
+  // Footnote links after the wiki links, which end a phrase.
+  const segments = useMemo(
+    () =>
+      segmentSlipBody(text, resolved, embedPreviews).map((segment) =>
+        segment.kind === "markdown" && notes.size ? { ...segment, text: markFootnoteLinks(segment.text, notes) } : segment,
+      ),
+    [text, resolved, embedPreviews, notes],
+  );
   return (
     <>
       {segments.map((segment, index) =>
@@ -354,6 +412,7 @@ function SlipRun({ text, scope, resolved, embedPreviews, theme }: SlipBodyProps)
             key={`embed-${segment.target}-${index}`}
             segment={segment}
             scope={`${scope}\n![[${segment.target}]]`}
+            extraNotes={embedFootnotes?.[`${segment.target}#${segment.fragment}`]}
             theme={theme}
           />
         ),
@@ -367,11 +426,16 @@ function SlipFold({
   fold,
   resolved,
   embedPreviews,
+  embedFootnotes,
   theme,
 }: Omit<SlipBodyProps, "text" | "scope"> & { fold: Extract<KeyedPiece, { kind: "fold" }> }) {
   const memory = useContext(FoldContext)!;
+  const notes = useContext(FootnoteContext);
   const open = memory.isOpen(fold.key, fold.open);
-  const summary = useMemo(() => rewriteInlineWikiLinks(fold.summary || "Details", resolved), [fold.summary, resolved]);
+  const summary = useMemo(() => {
+    const linked = rewriteInlineWikiLinks(fold.summary || "Details", resolved);
+    return notes.size ? markFootnoteLinks(linked, notes) : linked;
+  }, [fold.summary, resolved, notes]);
   const styles = useMemo(
     () => ({
       // Web draws the row as a <button>, which centres its text.
@@ -402,7 +466,14 @@ function SlipFold({
       </Pressable>
       {open ? (
         <View style={styles.body}>
-          <SlipBody text={fold.body} scope={fold.key} resolved={resolved} embedPreviews={embedPreviews} theme={theme} />
+          <SlipBody
+            text={fold.body}
+            scope={fold.key}
+            resolved={resolved}
+            embedPreviews={embedPreviews}
+            embedFootnotes={embedFootnotes}
+            theme={theme}
+          />
         </View>
       ) : null}
     </View>
@@ -1307,11 +1378,13 @@ export function SlipFilePanel({ file, tab, theme, layout }: PluginFilePanelProps
 
             <View ref={setBodyElement} style={styles.bodyWrap}>
               <FoldContext.Provider value={foldMemory}>
-                <SlipBody
+                <SlipDocument
                   text={parsed.contentWithoutFrontMatter}
+                  literal={isCapture || keepsFootnotesLiteral(context.folder, parsed.frontMatter.kind)}
                   scope={BODY_SCOPE}
                   resolved={context.resolved}
                   embedPreviews={context.embedPreviews}
+                  embedFootnotes={context.embedFootnotes}
                   theme={theme}
                 />
               </FoldContext.Provider>

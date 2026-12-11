@@ -247,6 +247,34 @@ describe("resolveSlipContext", () => {
   });
 });
 
+describe("resolveSlipContext footnotes", () => {
+  it("carries the notes an embedded section uses, links resolved, and none for captures or whole slips", async () => {
+    const box = await makeTempDir("slipbox-footnotes-");
+    const mainPath = path.join(box, "memos", "2026-11-24-host.md");
+    const notedBody = ["# Noted", "", "## Part", "", "A claim[^a].", "", "## Rest", "", "[^a]: See [[2026-11-24-host]][^b].", "[^b]: Nested."];
+    await writeFixture(mainPath, "# Host\n\n![[2026-11-24-noted#Part]]\n![[2026-11-24-noted]]\n![[2026-11-24-said#Part]]\n");
+    await writeFixture(path.join(box, "memos", "2026-11-24-noted.md"), ["---", "kind: read", "---", "", ...notedBody].join("\n"));
+    await writeFixture(path.join(box, "captures", "2026-11-24-said.md"), ["---", "kind: capture", "---", "", ...notedBody].join("\n"));
+
+    const ctx = await resolveSlipContext({
+      boxFolder: box,
+      filePath: mainPath,
+      targets: ["2026-11-24-noted", "2026-11-24-said"],
+      embedRequests: [
+        { target: "2026-11-24-noted", fragment: "Part" },
+        { target: "2026-11-24-noted", fragment: "" },
+        { target: "2026-11-24-said", fragment: "Part" },
+      ],
+      index: new SlipIndex(),
+    });
+
+    expect(ctx.embedPreviews["2026-11-24-noted#Part"]).toBe("A claim[^a].");
+    expect(ctx.embedFootnotes).toEqual({
+      "2026-11-24-noted#Part": { a: `See [Host](<file://${encodeURI(mainPath)}>)[^b].`, b: "Nested." },
+    });
+  });
+});
+
 describe("createSlipFile", () => {
   it("creates dated memos and captures with unique collision suffixes and ~/ about contraction", async () => {
     const box = await makeTempDir("slipbox-create-");
