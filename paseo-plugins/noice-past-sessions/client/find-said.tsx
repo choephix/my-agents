@@ -8,13 +8,11 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { findSaid, reopenPastSession, type SaidHit } from "../shared/rpc";
 import { absoluteTime, relativeTime, tildify } from "./format";
 import { Interactive } from "./interactive";
+import { textSizes } from "./text-sizes";
 import { tooltip } from "./web";
 
 export const FIND_SAID_SCREEN = "find-said";
 
-// Paseo's default type ramp (Interface size 14): 14/20 for titles, 12/17 for everything else.
-const BASE = { fontSize: 14, lineHeight: 20 } as const;
-const SMALL = { fontSize: 12, lineHeight: 17 } as const;
 const DEBOUNCE_MS = 200;
 /** Shorter needles match nearly everything. */
 const MIN_NEEDLE = 2;
@@ -316,7 +314,8 @@ function createStyles(theme: PluginTheme, compact: boolean) {
   const { colors } = theme;
   const gutter = compact ? 14 : 20;
   const focusRing = { outlineColor: colors.accent, outlineStyle: "solid", outlineWidth: 2 } as const;
-  const muted = { ...SMALL, color: colors.foregroundMuted };
+  const { base, small } = textSizes(theme);
+  const muted = { ...small, color: colors.foregroundMuted };
   return StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.surface0 },
     header: { paddingHorizontal: gutter, paddingTop: 12, paddingBottom: 6, gap: 8 },
@@ -326,7 +325,7 @@ function createStyles(theme: PluginTheme, compact: boolean) {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      height: compact ? 38 : 34,
+      minHeight: compact ? 38 : 34,
       paddingHorizontal: 10,
       borderRadius: 6,
       borderWidth: StyleSheet.hairlineWidth,
@@ -335,10 +334,10 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     },
     searchFocused: { borderColor: colors.accent },
     // The container shows focus; the browser's own ring inside it would double the border.
-    searchInput: { flex: 1, ...BASE, color: colors.foreground, paddingVertical: 0, outlineWidth: 0 },
+    searchInput: { flex: 1, ...base, color: colors.foreground, paddingVertical: 0, outlineWidth: 0 },
     clear: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
     clearHovered: { backgroundColor: colors.surface2 },
-    statusRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: SMALL.lineHeight },
+    statusRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: small.lineHeight },
     status: { ...muted, flexShrink: 1 },
     statusError: { color: colors.statusWarning },
     row: { paddingHorizontal: gutter, paddingVertical: 9, gap: 1 },
@@ -346,12 +345,12 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     rowHovered: { backgroundColor: colors.surface1 },
     rowPressed: { backgroundColor: colors.surface2 },
     line: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-    title: { ...BASE, flex: 1, minWidth: 0, color: colors.foreground },
+    title: { ...base, flex: 1, minWidth: 0, color: colors.foreground },
     meta: muted,
-    snippet: { ...SMALL, color: colors.foreground, opacity: 0.85, marginTop: 3 },
+    snippet: { ...small, color: colors.foreground, opacity: 0.85, marginTop: 3 },
     mark: { backgroundColor: colors.surface2, fontWeight: "600" },
     snippetTime: { color: colors.foregroundMuted },
     toggle: { paddingHorizontal: gutter, paddingTop: 2, paddingBottom: 8, alignSelf: "flex-start", borderRadius: 4 },
-    toggleText: { ...SMALL, color: colors.accent },
+    toggleText: { ...small, color: colors.accent },
   });
 }

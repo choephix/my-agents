@@ -23,6 +23,7 @@ import { absoluteTime, folderChip, relativeTime, tildify } from "./format";
 import { Interactive } from "./interactive";
 import { buildListItems, mergeByNewest, sourceWord, type ListItem } from "./model";
 import { ProviderGlyph, useSnapshotIcons } from "./provider-glyph";
+import { textSizes } from "./text-sizes";
 import { swallowNextClick, tooltip } from "./web";
 
 interface Props {
@@ -52,9 +53,6 @@ const NEXT_DENSITY: Record<Density, { value: Density; icon: string; label: strin
 /** Below this the toolbar can't fit the scope switch, the search box and both icon buttons. */
 const NARROW_WIDTH = 480;
 
-// Paseo's default type ramp (Interface size 14): 14/20 for titles, 12/17 for everything else.
-const BASE = { fontSize: 14, lineHeight: 20 } as const;
-const SMALL = { fontSize: 12, lineHeight: 17 } as const;
 const GLYPH = 14;
 
 /** `a` moved `t` of the way toward `b`; hex colours only, otherwise `a` unchanged. */
@@ -76,7 +74,8 @@ function createStyles(theme: PluginTheme, compact: boolean) {
   const { colors } = theme;
   const gutter = compact ? 14 : 20;
   const focusRing = { outlineColor: colors.accent, outlineStyle: "solid", outlineWidth: 2 } as const;
-  const muted = { ...SMALL, color: colors.foregroundMuted };
+  const { base, small } = textSizes(theme);
+  const muted = { ...small, color: colors.foregroundMuted };
   const segmentGroup = { flexDirection: "row", padding: 2, borderRadius: 12, backgroundColor: colors.surface2 } as const;
   return StyleSheet.create({
     root: { flex: 1, minHeight: 0, backgroundColor: colors.surface0 },
@@ -86,9 +85,9 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     focusRing,
     focusRingInset: { ...focusRing, outlineOffset: -2 },
     segments: { ...segmentGroup, flexShrink: 0 },
-    segment: { height: 24, paddingHorizontal: 8, borderRadius: 10, justifyContent: "center" },
+    segment: { minHeight: 24, paddingHorizontal: 8, borderRadius: 10, justifyContent: "center" },
     segmentActive: { backgroundColor: colors.surface0 },
-    segmentText: { ...SMALL, color: colors.foregroundMuted },
+    segmentText: { ...small, color: colors.foregroundMuted },
     segmentTextHot: { color: colors.foreground },
     spacer: { flex: 1 },
     iconButton: { width: 28, height: 28, borderRadius: 6, alignItems: "center", justifyContent: "center" },
@@ -98,7 +97,7 @@ function createStyles(theme: PluginTheme, compact: boolean) {
       flexDirection: "row",
       alignItems: "center",
       gap: 8,
-      height: compact ? 34 : 28,
+      minHeight: compact ? 34 : 28,
       paddingHorizontal: 10,
       borderRadius: 6,
       borderWidth: StyleSheet.hairlineWidth,
@@ -109,15 +108,15 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     searchRow: { marginTop: 8 },
     searchFocused: { borderColor: colors.accent },
     // The container shows focus; the browser's own ring inside it would double the border.
-    searchInput: { flex: 1, ...BASE, color: colors.foreground, paddingVertical: 0, outlineWidth: 0 },
+    searchInput: { flex: 1, ...base, color: colors.foreground, paddingVertical: 0, outlineWidth: 0 },
     clear: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-    warning: { ...SMALL, color: colors.statusWarning, marginTop: 4 },
+    warning: { ...small, color: colors.statusWarning, marginTop: 4 },
     externalRow: { flexDirection: "row", justifyContent: "flex-end" },
     externalControl: { flexDirection: "row", alignItems: "center", gap: 2, paddingRight: gutter - 6, paddingTop: 4 },
-    externalButton: { flexDirection: "row", alignItems: "center", gap: 5, height: 24, paddingHorizontal: 6, borderRadius: 6 },
+    externalButton: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 24, paddingHorizontal: 6, borderRadius: 6 },
     externalText: { ...muted, flexShrink: 1 },
     externalTextHot: { color: colors.foreground },
-    externalError: { ...SMALL, color: colors.statusWarning, flexShrink: 1 },
+    externalError: { ...small, color: colors.statusWarning, flexShrink: 1 },
     row: { paddingHorizontal: gutter, paddingVertical: 8 },
     rowCompact: { paddingVertical: 6 },
     rowDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -126,11 +125,11 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     rowHidden: { opacity: 0.5 },
     rowPressed: { backgroundColor: colors.surface2 },
     split: { flexDirection: "row", gap: 10 },
-    glyph: { width: GLYPH, height: BASE.lineHeight, alignItems: "center", justifyContent: "center" },
+    glyph: { width: GLYPH, height: base.lineHeight, alignItems: "center", justifyContent: "center" },
     body: { flex: 1, minWidth: 0 },
     line: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
     lineCompact: { gap: 10 },
-    title: { ...BASE, flexShrink: 1, color: colors.foreground },
+    title: { ...base, flexShrink: 1, color: colors.foreground },
     titleCompact: { maxWidth: "56%" },
     titleFill: { flex: 1 },
     tail: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6 },
@@ -159,7 +158,7 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     meta: muted,
     tag: { ...muted, opacity: 0.72 },
     dot: { ...muted, opacity: 0.5 },
-    action: { ...SMALL, color: colors.foreground, fontWeight: "500" },
+    action: { ...small, color: colors.foreground, fontWeight: "500" },
     preview: { ...muted, marginTop: 1 },
     previewInline: { ...muted, flex: 1, minWidth: 0 },
     // What needs Stefan on that session (open questions, loose ends): the warning colour moved
@@ -182,23 +181,23 @@ function createStyles(theme: PluginTheme, compact: boolean) {
     },
     folderHeaderHovered: { backgroundColor: colors.surface2 },
     folderHeaderBody: { flex: 1, minWidth: 0 },
-    folderHeaderTitle: { ...BASE, color: colors.foreground, fontWeight: "500" },
+    folderHeaderTitle: { ...base, color: colors.foreground, fontWeight: "500" },
     folderHeaderHint: muted,
     count: { paddingHorizontal: 7, borderRadius: 9, backgroundColor: colors.surface2 },
-    countText: { ...SMALL, color: colors.foreground },
+    countText: { ...small, color: colors.foreground },
     state: { alignItems: "center", gap: 8, paddingHorizontal: 32, paddingVertical: 40 },
-    stateTitle: { ...BASE, color: colors.foreground, fontWeight: "600", textAlign: "center" },
+    stateTitle: { ...base, color: colors.foreground, fontWeight: "600", textAlign: "center" },
     stateDetail: { ...muted, textAlign: "center", maxWidth: 420 },
     stateButton: {
       marginTop: 6,
       paddingHorizontal: 12,
-      height: 28,
+      minHeight: 28,
       justifyContent: "center",
       borderRadius: 6,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
     },
-    stateButtonText: { ...SMALL, color: colors.foreground },
+    stateButtonText: { ...small, color: colors.foreground },
     footer: { ...muted, paddingHorizontal: gutter, paddingTop: 10, paddingBottom: 24 },
     footerHidden: { flexDirection: "row", paddingHorizontal: gutter - 6, paddingTop: 8 },
     menuOption: {
@@ -210,7 +209,7 @@ function createStyles(theme: PluginTheme, compact: boolean) {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
-    menuText: { ...BASE, color: colors.foreground },
+    menuText: { ...base, color: colors.foreground },
   });
 }
 

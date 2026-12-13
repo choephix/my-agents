@@ -7,6 +7,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { ScopeSchema, type Scope } from "../shared/rpc";
 import { Interactive } from "./interactive";
 import { PastSessionsList } from "./past-sessions-list";
+import { textSizes } from "./text-sizes";
 
 /** What the sidebar row reopens: the screen's last workspace and scope, until the app reloads. */
 export const lastScreenParams: { workspaceId?: string; scope?: Scope } = {};
@@ -34,6 +35,7 @@ export function PastSessionsScreen({ theme, layout, host, params, navigation }: 
     lastScreenParams.scope = scope;
   }
   const { colors } = theme;
+  const { base, small } = textSizes(theme);
   const gutter = layout.compact ? 14 : 20;
   const focusRing = { outlineColor: colors.accent, outlineStyle: "solid", outlineWidth: 2 } as const;
 
@@ -42,10 +44,10 @@ export function PastSessionsScreen({ theme, layout, host, params, navigation }: 
       <View style={[styles.header, { paddingHorizontal: gutter }]}>
         <Icon name="LayoutGrid" size={16} color={colors.foregroundMuted} />
         <View style={styles.body}>
-          <Text style={{ color: colors.foregroundMuted, fontSize: 12, lineHeight: 17 }} numberOfLines={1}>
+          <Text style={{ color: colors.foregroundMuted, ...small }} numberOfLines={1}>
             {workspace ? workspace.projectDisplayName : " "}
           </Text>
-          <Text style={{ color: colors.foreground, fontSize: 14, lineHeight: 20, fontWeight: "600" }} numberOfLines={1}>
+          <Text style={{ color: colors.foreground, ...base, fontWeight: "600" }} numberOfLines={1}>
             {workspace ? workspace.name : workspaces.isError ? "Workspaces unavailable" : "Loading workspaces…"}
           </Text>
         </View>
@@ -62,7 +64,7 @@ export function PastSessionsScreen({ theme, layout, host, params, navigation }: 
             focused ? focusRing : null,
           ]}
         >
-          <Text style={{ color: colors.foreground, fontSize: 12 }}>Switch</Text>
+          <Text style={{ color: colors.foreground, fontSize: small.fontSize }}>Switch</Text>
           <Icon name="ChevronsUpDown" size={13} color={colors.foregroundMuted} />
         </Interactive>
       </View>
@@ -110,10 +112,10 @@ export function PastSessionsScreen({ theme, layout, host, params, navigation }: 
                   ]}
                 >
                   <View style={styles.body}>
-                    <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "500" }} numberOfLines={1}>
+                    <Text style={{ color: colors.foreground, fontSize: base.fontSize, fontWeight: "500" }} numberOfLines={1}>
                       {item.name}
                     </Text>
-                    <Text style={{ color: colors.foregroundMuted, fontSize: 12 }} numberOfLines={1}>
+                    <Text style={{ color: colors.foregroundMuted, fontSize: small.fontSize }} numberOfLines={1}>
                       {item.projectDisplayName} · {item.workspaceDirectory ?? item.projectRootPath}
                     </Text>
                   </View>

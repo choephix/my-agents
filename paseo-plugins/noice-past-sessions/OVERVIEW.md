@@ -19,8 +19,10 @@ to. The choice is saved on the host as plugin settings, so it survives reloads:
   opens its two-line preview underneath. On phones the tail is dropped and nothing expands.
 
 Hover or keyboard focus swaps the time for **Restore** / **Import** (the `terminal` word stays);
-the whole row is the button. The time's tooltip has the absolute date. Sizes are Paseo's
-defaults, 14 px titles and 12 px for the rest (plugins can't read the Interface size setting).
+the whole row is the button. The time's tooltip has the absolute date. Text follows Settings →
+Appearance → Interface size (`theme.fontSize`, Paseo 0.21+): titles at its `base` size, the rest
+at `sm`, line heights in proportion; 14 and 12 px (Paseo's defaults) on older apps. Toolbar
+controls and the search box grow with the text.
 
 Preview: the session's memo (see "Memos"), in the muted text colour; else the last assistant
 reply from the session's transcript, fainter still (55% opacity); else nothing (the row is just its
