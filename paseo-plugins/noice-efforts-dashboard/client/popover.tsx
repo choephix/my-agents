@@ -6,7 +6,7 @@ import type { Ticket } from "../shared/rpc";
 import { useDetail, useOverview } from "./data";
 import { EffortView } from "./effort-view";
 import { daysSince } from "./format";
-import { colorsOf, ROW, RouteBar, SMALL, Tag, type Palette } from "./marks";
+import { colorsOf, RouteBar, Tag, type Palette } from "./marks";
 import { findEffort } from "./model";
 import { bindOrToast, openAllEfforts, openPanel } from "./runtime";
 import { setViewState, viewKey, type Page } from "./state";
@@ -15,7 +15,10 @@ import { SuggestionCard, UnboundView } from "./unbound-view";
 
 /** Paseo's popover: at most 420 × 440 incl. its 12 px side padding; 16 px top + bottom. */
 const WIDTH = 396;
-/** Rows and group labels are 24 px each, so the list's height is known before it draws. */
+/**
+ * Rows and group labels are 24 px each at the default Interface size, at least their line height
+ * above it, so the list's height is known before it draws.
+ */
 const ROW_H = 24;
 /** Room left for the list under the head (≤ 2-line destination) and above the footer. */
 const LIST_MAX = 256;
@@ -36,18 +39,18 @@ function rowTail(ticket: Ticket): string {
 
 function GroupHead({ c, label, count }: { c: Palette; label: string; count: number }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, height: ROW_H, paddingHorizontal: 6, paddingBottom: 3 }}>
-      <Text style={{ ...SMALL, color: c.muted }}>{label}</Text>
-      <Text style={{ ...SMALL, color: c.muted, opacity: 0.6 }}>{count}</Text>
+    <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, minHeight: ROW_H, paddingHorizontal: 6, paddingBottom: 3 }}>
+      <Text style={{ ...c.type.small, color: c.muted }}>{label}</Text>
+      <Text style={{ ...c.type.small, color: c.muted, opacity: 0.6 }}>{count}</Text>
     </View>
   );
 }
 
 function FogRow({ c, title, onPress }: { c: Palette; title: string; onPress(): void }) {
   return (
-    <RowButton c={c} onPress={onPress} label={`Open ${title} in map.md`} style={{ flexDirection: "row", alignItems: "center", gap: 8, height: ROW_H, paddingHorizontal: 6 }}>
+    <RowButton c={c} onPress={onPress} label={`Open ${title} in map.md`} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: ROW_H, paddingHorizontal: 6 }}>
       <View style={{ width: 11, height: 11, borderRadius: 5.5, borderWidth: 1.5, borderStyle: "dotted", borderColor: c.muted }} />
-      <Text numberOfLines={1} style={{ ...ROW, color: c.muted, flexShrink: 1 }}>
+      <Text numberOfLines={1} style={{ ...c.type.row, color: c.muted, flexShrink: 1 }}>
         {title}
       </Text>
     </RowButton>
@@ -58,9 +61,9 @@ function FogRow({ c, title, onPress }: { c: Palette; title: string; onPress(): v
 function FooterButton(props: { c: Palette; icon: string; label: string; onPress(): void }) {
   const { c } = props;
   return (
-    <RowButton c={c} onPress={props.onPress} style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 24, paddingHorizontal: 6, borderRadius: 4 }}>
+    <RowButton c={c} onPress={props.onPress} style={{ flexDirection: "row", alignItems: "center", gap: 5, minHeight: 24, paddingHorizontal: 6, borderRadius: 4 }}>
       <Icon name={props.icon} size={12} color={c.muted} />
-      <Text style={{ ...SMALL, color: c.muted }}>{props.label}</Text>
+      <Text style={{ ...c.type.small, color: c.muted }}>{props.label}</Text>
     </RowButton>
   );
 }
@@ -97,11 +100,11 @@ export function EffortPopover({ workspaceId, theme, layout, close }: PluginButto
       </View>
     );
   }
-  if (!overview.data || !workspace) return <Text style={{ ...SMALL, color: c.muted, padding: 12 }}>Loading…</Text>;
+  if (!overview.data || !workspace) return <Text style={{ ...c.type.small, color: c.muted, padding: 12 }}>Loading…</Text>;
 
   if (!effort) {
     const suggestion = workspace.suggestion ? findEffort(overview.data, workspace.suggestion.root, workspace.suggestion.slug) : null;
-    if (!suggestion || !workspace.suggestion) return <Text style={{ ...SMALL, color: c.muted, padding: 12 }}>No effort suggested.</Text>;
+    if (!suggestion || !workspace.suggestion) return <Text style={{ ...c.type.small, color: c.muted, padding: 12 }}>No effort suggested.</Text>;
     return (
       <View style={{ width: 300 }}>
         <SuggestionCard
@@ -135,19 +138,20 @@ export function EffortPopover({ workspaceId, theme, layout, close }: PluginButto
   // Paseo never re-measures the popover, so the list's height is fixed from the folded rows; opening
   // Done scrolls inside it.
   const groups = [done, claimed, todo, fog].filter((group) => group.length);
-  const folded = (groups.length + claimed.length + todo.length + fog.length) * ROW_H + 4;
-  const listHeight = Math.min(LIST_MAX, Math.max(folded, Math.min(folded + done.length * ROW_H, LIST_MIN_OPEN)));
+  const rowH = Math.max(ROW_H, c.type.row.lineHeight);
+  const folded = (groups.length + claimed.length + todo.length + fog.length) * rowH + 4;
+  const listHeight = Math.min(LIST_MAX, Math.max(folded, Math.min(folded + done.length * rowH, LIST_MIN_OPEN)));
   return (
     <View style={{ width: WIDTH }}>
       <View style={{ paddingHorizontal: 6 }}>
         <View style={[ui.line, { gap: 6 }]}>
           <Icon name="Map" size={14} color={c.muted} />
-          <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "600", color: c.fg, flexShrink: 1 }}>
+          <Text numberOfLines={1} style={{ fontSize: c.type.base.fontSize, fontWeight: "600", color: c.fg, flexShrink: 1 }}>
             {effort.slug}
           </Text>
           {summary?.mapStatus ? <Tag c={c} text={summary.mapStatus} /> : null}
         </View>
-        <Text numberOfLines={2} style={{ ...SMALL, color: c.muted, marginTop: 2, marginLeft: 20 }}>
+        <Text numberOfLines={2} style={{ ...c.type.small, color: c.muted, marginTop: 2, marginLeft: 20 }}>
           {data?.destination ?? summary?.destination ?? data?.displayPath ?? `.scratch/${effort.slug}`}
         </Text>
         {counts && (counts.total || fog.length) ? (
@@ -156,13 +160,13 @@ export function EffortPopover({ workspaceId, theme, layout, close }: PluginButto
               <RouteBar counts={counts} fog={fog.length} c={c} />
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 6 }}>
-              <Text style={{ ...SMALL, color: c.fg, fontWeight: "600" }}>
+              <Text style={{ ...c.type.small, color: c.fg, fontWeight: "600" }}>
                 {counts.done}/{counts.total} done
               </Text>
-              {counts.claimed ? <Text style={{ ...SMALL, color: c.muted }}>{counts.claimed} in progress</Text> : null}
-              {todo.length ? <Text style={{ ...SMALL, color: c.muted }}>{todo.length} to do</Text> : null}
+              {counts.claimed ? <Text style={{ ...c.type.small, color: c.muted }}>{counts.claimed} in progress</Text> : null}
+              {todo.length ? <Text style={{ ...c.type.small, color: c.muted }}>{todo.length} to do</Text> : null}
               <View style={ui.grow} />
-              {fog.length ? <Text style={{ ...SMALL, color: c.muted, opacity: 0.75 }}>+ {fog.length} fog</Text> : null}
+              {fog.length ? <Text style={{ ...c.type.small, color: c.muted, opacity: 0.75 }}>+ {fog.length} fog</Text> : null}
             </View>
           </>
         ) : null}
@@ -170,10 +174,10 @@ export function EffortPopover({ workspaceId, theme, layout, close }: PluginButto
       {groups.length ? (
         <ScrollView style={{ height: listHeight, marginTop: 10, borderTopWidth: 1, borderTopColor: c.border }} contentContainerStyle={{ paddingTop: 4 }}>
           {done.length ? (
-            <RowButton c={c} onPress={() => setDoneOpen(!doneOpen)} label={doneOpen ? "Fold Done" : "Show Done"} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: ROW_H, paddingHorizontal: 6 }}>
+            <RowButton c={c} onPress={() => setDoneOpen(!doneOpen)} label={doneOpen ? "Fold Done" : "Show Done"} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: ROW_H, paddingHorizontal: 6 }}>
               <Icon name={doneOpen ? "ChevronDown" : "ChevronRight"} size={12} color={c.muted} />
-              <Text style={{ ...SMALL, color: c.muted }}>Done</Text>
-              <Text style={{ ...SMALL, color: c.muted, opacity: 0.6 }}>{done.length}</Text>
+              <Text style={{ ...c.type.small, color: c.muted }}>Done</Text>
+              <Text style={{ ...c.type.small, color: c.muted, opacity: 0.6 }}>{done.length}</Text>
             </RowButton>
           ) : null}
           {doneOpen

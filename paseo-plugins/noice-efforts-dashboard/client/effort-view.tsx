@@ -7,7 +7,7 @@ import { useDetail, useDoc, usePrefetch, useVisible } from "./data";
 import { age, commitsHeading, daysSince, isoDay, linkPage, shortDate, stamp, ticketBody } from "./format";
 import { Menu, type MenuItem } from "./legend";
 import { MarkdownView } from "./markdown-view";
-import { Bar, colorsOf, Dot, Glyph, LABEL, MONO, ROW, SMALL, Tag, type Palette } from "./marks";
+import { Bar, colorsOf, Dot, Glyph, MONO, Tag, type Palette } from "./marks";
 import { bindOrToast, chatSettings, chatVerb, client, latestOverview, onOverview, openAllEfforts, startTicketChat } from "./runtime";
 import { useViewState, viewKey, type Page, type ViewState } from "./state";
 import { BackRow, Button, CountsLine, FoldHeader, GroupLabel, IconButton, RowButton, TicketRow, styles as ui } from "./ui";
@@ -88,8 +88,8 @@ export function EffortView(props: EffortViewProps) {
     // A failed poll keeps the effort it already shows; this is only for one never read.
     body = (
       <View style={{ padding: 16, gap: 10 }}>
-        <Text style={{ ...ROW, color: c.fg, fontWeight: "600" }}>{effort.slug}</Text>
-        <Text style={{ ...SMALL, color: c.muted }}>
+        <Text style={{ ...c.type.row, color: c.fg, fontWeight: "600" }}>{effort.slug}</Text>
+        <Text style={{ ...c.type.small, color: c.muted }}>
           Nothing at {effort.root}/{effort.slug}/ yet. A chat may still be charting it.
         </Text>
         {props.workspaceId ? (
@@ -195,14 +195,14 @@ function Overview(props: InnerProps & { narrow: boolean }) {
             onHoverOut={prefetch.cancel}
           />
           {next && !open && ticket.question ? (
-            <Text numberOfLines={1} style={[styles.question, { color: c.muted, backgroundColor: c.s2 }, mode === "sheet" ? { paddingLeft: 59 } : null]}>
+            <Text numberOfLines={1} style={[styles.question, c.type.small, { color: c.muted, backgroundColor: c.s2 }, mode === "sheet" ? { paddingLeft: 59 } : null]}>
               {ticket.question}
             </Text>
           ) : null}
           {open ? (
             <View style={[styles.expanded, { backgroundColor: c.s2 }]}>
-              {ticket.question ? <Text style={{ fontSize: 13, lineHeight: 18, color: c.fg }}>{ticket.question}</Text> : null}
-              <Text style={{ fontSize: 13, lineHeight: 18, color: c.muted }}>
+              {ticket.question ? <Text style={{ ...c.type.row, color: c.fg }}>{ticket.question}</Text> : null}
+              <Text style={{ ...c.type.row, color: c.muted }}>
                 {[ticket.statusWord, ticket.type, ticket.blocks.length ? `blocks ${ticket.blocks.join(", ")}` : "", `edited ${shortDate(ticket.mtimeMs)}`]
                   .filter(Boolean)
                   .join(" · ")}
@@ -246,10 +246,10 @@ function Overview(props: InnerProps & { narrow: boolean }) {
     <View style={{ flex: 1, minHeight: 0 }}>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
         <View style={styles.head}>
-          <View style={[ui.line, { gap: 6, height: 22 }]}>
+          <View style={[ui.line, { gap: 6, minHeight: 22 }]}>
             {mode === "detail" && props.onClose ? <IconButton c={c} icon="ChevronLeft" label="Back to efforts" onPress={props.onClose} /> : null}
             <Icon name="Map" size={14} color={c.muted} />
-            <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, fontWeight: "600", color: c.fg, flexShrink: 1 }}>
+            <Text numberOfLines={1} style={{ ...c.type.base, fontWeight: "600", color: c.fg, flexShrink: 1 }}>
               {summary.slug}
             </Text>
             {summary.mapStatus && !narrow ? <Tag c={c} text={summary.mapStatus} /> : null}
@@ -262,19 +262,19 @@ function Overview(props: InnerProps & { narrow: boolean }) {
                 style={styles.gitButton}
               >
                 <Icon name="GitBranch" size={13} color={c.muted} />
-                {uncommitted ? <Text style={{ ...SMALL, color: c.amber }}>{uncommitted}</Text> : null}
+                {uncommitted ? <Text style={{ ...c.type.small, color: c.amber }}>{uncommitted}</Text> : null}
               </RowButton>
             ) : null}
             <IconButton c={c} icon="Ellipsis" label="Effort menu and legend" active={menu} onPress={() => setMenu(!menu)} />
           </View>
           {data.title && data.title !== summary.slug && !summary.hasMap ? (
-            <Text numberOfLines={1} style={{ ...SMALL, color: c.muted }}>
+            <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted }}>
               {data.title}
             </Text>
           ) : null}
           {data.destination ? (
             <RowButton c={c} label="Open map.md at Destination" onPress={() => update({ page: { kind: "doc", rel: "map.md", section: "Destination" } })} style={{ marginTop: 2, borderRadius: 4 }}>
-              <Text numberOfLines={1} style={{ ...SMALL, color: c.muted }}>
+              <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted }}>
                 {data.destination}
               </Text>
             </RowButton>
@@ -282,7 +282,7 @@ function Overview(props: InnerProps & { narrow: boolean }) {
           {data.deadline ? (
             <View style={[ui.line, { marginTop: 2 }]}>
               <Icon name="Clock" size={12} color={c.muted} />
-              <Text numberOfLines={1} style={{ ...SMALL, color: c.fg, flexShrink: 1 }}>
+              <Text numberOfLines={1} style={{ ...c.type.small, color: c.fg, flexShrink: 1 }}>
                 {data.deadline}
               </Text>
             </View>
@@ -319,7 +319,7 @@ function Overview(props: InnerProps & { narrow: boolean }) {
         {data.anomalies.length ? (
           <View style={{ paddingHorizontal: 12, paddingTop: 6, gap: 2 }}>
             {data.anomalies.map((line) => (
-              <Text key={line} numberOfLines={2} style={{ ...LABEL, color: c.muted }}>
+              <Text key={line} numberOfLines={2} style={{ ...c.type.label, color: c.muted }}>
                 {line}
               </Text>
             ))}
@@ -339,14 +339,14 @@ function Overview(props: InnerProps & { narrow: boolean }) {
                     <View key={related.slug} style={{ paddingTop: 2, paddingBottom: 4 }}>
                       <View style={[ui.line, { gap: 8 }]}>
                         <Bar done={related.counts.done} total={related.counts.total} c={c} />
-                        <Text numberOfLines={1} style={{ ...ROW, color: c.fg, flex: 1, minWidth: 0 }}>
+                        <Text numberOfLines={1} style={{ ...c.type.row, color: c.fg, flex: 1, minWidth: 0 }}>
                           {related.slug}
                         </Text>
-                        <Text style={{ ...SMALL, color: c.muted }}>
+                        <Text style={{ ...c.type.small, color: c.muted }}>
                           {related.counts.done}/{related.counts.total}
                         </Text>
                       </View>
-                      <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, paddingLeft: 42 }}>
+                      <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, paddingLeft: 42 }}>
                         {[related.why, related.next ? `next ${related.next.num} ${related.next.title}` : ""].filter(Boolean).join(" · ")}
                       </Text>
                     </View>
@@ -368,7 +368,7 @@ function Overview(props: InnerProps & { narrow: boolean }) {
                 style={[styles.chip, { backgroundColor: c.s1, borderColor: c.border }]}
               >
                 <Icon name={doc.kind === "map" ? "Map" : doc.kind === "file" ? "File" : "Folder"} size={12} color={c.muted} />
-                <Text style={{ ...SMALL, color: c.fg }}>
+                <Text style={{ ...c.type.small, color: c.fg }}>
                   {doc.name}
                   {doc.kind === "map" && mapDoc ? <Text style={{ color: c.muted }}> · {age(doc.mtimeMs)}</Text> : null}
                   {doc.kind === "folder" || doc.kind === "artifacts" ? (
@@ -418,10 +418,10 @@ function SectionFold(props: InnerProps & { section: Section; open: boolean; onTo
                 onPress={() => update({ page: { kind: "doc", rel: "map.md", section: section.heading } })}
                 style={styles.frow}
               >
-                <Text numberOfLines={1} style={{ ...SMALL, color: c.fg, flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ ...c.type.small, color: c.fg, flex: 1, minWidth: 0 }}>
                   {item.title}
                 </Text>
-                {item.date ? <Text style={{ ...SMALL, color: c.muted }}>{isoDay(item.date)}</Text> : null}
+                {item.date ? <Text style={{ ...c.type.small, color: c.muted }}>{isoDay(item.date)}</Text> : null}
               </RowButton>
             ) : (
               <View key={index} style={{ minWidth: 0 }}>
@@ -478,11 +478,11 @@ function GitPage(props: InnerProps) {
         {rows.map((row) => (
           <View key={row.label} style={[styles.frow, { paddingHorizontal: 12 }]}>
             <Dot c={c} />
-            <Text style={{ ...SMALL, color: c.fg, flexShrink: 0 }}>{row.label}</Text>
-            <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, flex: 1, minWidth: 0 }}>
+            <Text style={{ ...c.type.small, color: c.fg, flexShrink: 0 }}>{row.label}</Text>
+            <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flex: 1, minWidth: 0 }}>
               {[row.mtimeMs ? stamp(row.mtimeMs) : "", row.detail].filter(Boolean).join(" · ")}
             </Text>
-            <Text style={{ ...SMALL, color: c.green, flexShrink: 0, paddingLeft: 6 }}>{row.stat}</Text>
+            <Text style={{ ...c.type.small, color: c.green, flexShrink: 0, paddingLeft: 6 }}>{row.stat}</Text>
           </View>
         ))}
         {data.commits.length ? (
@@ -490,11 +490,11 @@ function GitPage(props: InnerProps) {
             <GroupLabel c={c} text={commitsHeading(commits.length, data.commits.length, data.moreCommits)} />
             {commits.map((commit) => (
               <View key={commit.hash} style={[styles.frow, { paddingHorizontal: 12 }]}>
-                <Text style={{ ...SMALL, color: c.muted, fontFamily: MONO }}>{commit.hash}</Text>
-                <Text numberOfLines={1} style={{ ...SMALL, color: c.fg, flex: 1, minWidth: 0 }}>
+                <Text style={{ ...c.type.small, color: c.muted, fontFamily: MONO }}>{commit.hash}</Text>
+                <Text numberOfLines={1} style={{ ...c.type.small, color: c.fg, flex: 1, minWidth: 0 }}>
                   {commit.subject}
                 </Text>
-                <Text style={{ ...SMALL, color: c.muted }}>{shortDate(commit.atMs)}</Text>
+                <Text style={{ ...c.type.small, color: c.muted }}>{shortDate(commit.atMs)}</Text>
               </View>
             ))}
           </View>
@@ -530,7 +530,7 @@ function TicketPage(props: InnerProps & { rel: string; visible: boolean }) {
         onBack={() => update({ page: null })}
         right={
           <View style={[ui.line, { gap: 2 }]}>
-            <Text style={{ ...SMALL, color: c.muted, marginRight: 4 }}>
+            <Text style={{ ...c.type.small, color: c.muted, marginRight: 4 }}>
               {index + 1} of {order.length}
             </Text>
             <IconButton c={c} icon="ChevronLeft" label="Previous ticket" onPress={() => go(-1)} />
@@ -541,25 +541,25 @@ function TicketPage(props: InnerProps & { rel: string; visible: boolean }) {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10 }}>
         <View style={[ui.line, { gap: 7, alignItems: "center" }]}>
           <Glyph state={ticket.state} c={c} />
-          <Text style={{ fontSize: 15, lineHeight: 21, color: c.muted }}>{ticket.num}</Text>
-          <Text style={{ fontSize: 15, lineHeight: 21, color: c.fg, fontWeight: "600", flexShrink: 1 }}>{ticket.title}</Text>
+          <Text style={{ ...c.type.title, color: c.muted }}>{ticket.num}</Text>
+          <Text style={{ ...c.type.title, color: c.fg, fontWeight: "600", flexShrink: 1 }}>{ticket.title}</Text>
         </View>
-        <Text style={{ ...SMALL, color: c.muted, marginTop: 2 }}>{statusLine(ticket)}</Text>
+        <Text style={{ ...c.type.small, color: c.muted, marginTop: 2 }}>{statusLine(ticket)}</Text>
         {ticket.blocks.map((num) => (
-          <Text key={`b${num}`} numberOfLines={1} style={{ ...SMALL, color: c.muted }}>
+          <Text key={`b${num}`} numberOfLines={1} style={{ ...c.type.small, color: c.muted }}>
             <Text style={{ color: c.fg, fontWeight: "500" }}>blocks</Text> {num} {title(num)}
           </Text>
         ))}
         {[...ticket.after.map((num) => `${num} ${title(num)}`), ...ticket.afterElsewhere].map((text) => (
-          <Text key={`a${text}`} numberOfLines={1} style={{ ...SMALL, color: c.muted }}>
+          <Text key={`a${text}`} numberOfLines={1} style={{ ...c.type.small, color: c.muted }}>
             <Text style={{ color: c.fg, fontWeight: "500" }}>after</Text> {text}
           </Text>
         ))}
-        <Text style={{ fontFamily: MONO, fontSize: 11.5, lineHeight: 16, color: c.muted, opacity: 0.8, marginTop: 4, marginBottom: 6 }} selectable>
+        <Text style={{ fontFamily: MONO, ...c.type.codeBlock, color: c.muted, opacity: 0.8, marginTop: 4, marginBottom: 6 }} selectable>
           {ticket.rel}
         </Text>
         {rawDiffers ? (
-          <Text selectable style={[styles.raw, { backgroundColor: c.s1, color: c.muted }]}>
+          <Text selectable style={[styles.raw, c.type.codeBlock, { backgroundColor: c.s1, color: c.muted }]}>
             Status: {ticket.statusRaw}
           </Text>
         ) : null}
@@ -600,16 +600,16 @@ function FolderPage(props: InnerProps & { rel: string }) {
     <View style={{ flex: 1, minHeight: 0 }}>
       <BackRow c={c} label={data.summary.slug} onBack={() => update({ page: null })} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 6 }}>
-        <Text style={{ ...SMALL, color: c.muted, paddingHorizontal: 12, paddingBottom: 4 }}>
+        <Text style={{ ...c.type.small, color: c.muted, paddingHorizontal: 12, paddingBottom: 4 }}>
           {doc ? `${doc.name}/ · ${doc.count}${doc.more ? "+" : ""} files${doc.files.length < doc.count ? `, newest ${doc.files.length} listed` : ""}` : props.rel}
         </Text>
         {doc?.files.map((file) => (
-          <RowButton key={file.rel} c={c} label={`Open ${file.name}`} onPress={() => update({ page: { kind: "doc", rel: file.rel } })} style={[styles.frow, { paddingHorizontal: 12, height: 26 }]}>
+          <RowButton key={file.rel} c={c} label={`Open ${file.name}`} onPress={() => update({ page: { kind: "doc", rel: file.rel } })} style={[styles.frow, { paddingHorizontal: 12, minHeight: 26 }]}>
             <Icon name="File" size={12} color={c.muted} />
-            <Text numberOfLines={1} style={{ ...ROW, color: c.fg, flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ ...c.type.row, color: c.fg, flex: 1, minWidth: 0 }}>
               {file.name}
             </Text>
-            <Text style={{ ...SMALL, color: c.muted }}>{age(file.mtimeMs)}</Text>
+            <Text style={{ ...c.type.small, color: c.muted }}>{age(file.mtimeMs)}</Text>
           </RowButton>
         ))}
       </ScrollView>
@@ -631,8 +631,8 @@ function DocPage(props: InnerProps & { rel: string; section?: string; visible: b
   const meta = doc.data ? `edited ${stamp(doc.data.mtimeMs)}` : "";
   let content: ReactNode;
   if (doc.isPending) content = <ActivityIndicator color={c.muted} />;
-  else if (!doc.data) content = <Text style={{ ...SMALL, color: c.muted }}>Couldn't read {props.rel}.</Text>;
-  else if (doc.data.binary) content = <Text style={{ ...SMALL, color: c.muted }}>Not a text file. Copy its path to open it elsewhere.</Text>;
+  else if (!doc.data) content = <Text style={{ ...c.type.small, color: c.muted }}>Couldn't read {props.rel}.</Text>;
+  else if (doc.data.binary) content = <Text style={{ ...c.type.small, color: c.muted }}>Not a text file. Copy its path to open it elsewhere.</Text>;
   else if (isMap) content = <MapOutline c={c} text={doc.data.text} data={data} open={openSection} onOpen={setOpenSection} onLink={onLink} />;
   else content = <MarkdownView source={doc.data.text} c={c} onLink={onLink} />;
   return (
@@ -655,11 +655,11 @@ function DocPage(props: InnerProps & { rel: string; section?: string; visible: b
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10 }}>
         <View style={[ui.line, { gap: 6 }]}>
           <Icon name={isMap ? "Map" : "File"} size={14} color={c.muted} />
-          <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, color: c.fg, fontWeight: "600", flexShrink: 1 }}>
+          <Text numberOfLines={1} style={{ ...c.type.base, color: c.fg, fontWeight: "600", flexShrink: 1 }}>
             {name}
           </Text>
         </View>
-        <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, marginBottom: 8 }}>
+        <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, marginBottom: 8 }}>
           {[props.rel !== name ? props.rel : "", meta].filter(Boolean).join(" · ")}
         </Text>
         {content}
@@ -714,13 +714,13 @@ function MapOutline(props: { c: Palette; text: string; data: EffortDetail; open:
 
 const styles = StyleSheet.create({
   head: { paddingHorizontal: 12, paddingTop: 10 },
-  question: { ...SMALL, paddingLeft: 57, paddingRight: 12, paddingBottom: 5, marginTop: -2 },
+  question: { paddingLeft: 57, paddingRight: 12, paddingBottom: 5, marginTop: -2 },
   expanded: { paddingLeft: 38, paddingRight: 14, paddingTop: 2, paddingBottom: 10 },
   foldBody: { paddingLeft: 29, paddingRight: 12, paddingBottom: 6 },
   frow: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 22 },
   docs: { flexDirection: "row", flexWrap: "wrap", gap: 4, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 8, borderTopWidth: StyleSheet.hairlineWidth },
-  chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 7, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth * 2 },
-  gitButton: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 5, borderRadius: 4 },
-  raw: { fontFamily: MONO, fontSize: 11.5, lineHeight: 16, padding: 8, borderRadius: 6, marginBottom: 10 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 22, paddingHorizontal: 7, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth * 2 },
+  gitButton: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 22, paddingHorizontal: 5, borderRadius: 4 },
+  raw: { fontFamily: MONO, padding: 8, borderRadius: 6, marginBottom: 10 },
   foot: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
 });

@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from "react-native";
 import type { EffortSummary, Overview, Root, WorkspaceInfo } from "../shared/rpc";
 import { useOverview, useSearch, useVisible } from "./data";
 import { age } from "./format";
-import { Bar, colorsOf, LABEL, ROW, SMALL, Tag, WsChip, type Palette } from "./marks";
+import { Bar, colorsOf, Tag, WsChip, type Palette } from "./marks";
 import { chipPrefix, findEffort, workspacesOf } from "./model";
 import { bindOrToast, startNewEffort } from "./runtime";
 import { SearchResults } from "./search-results";
@@ -23,15 +23,15 @@ export function EffortRow(props: { c: Palette; overview: Overview; root: Root; e
     <RowButton c={c} onPress={props.onPress} hot={props.selected} label={`Bind to ${effort.slug}`} style={styles.erow}>
       <View style={[ui.line, { gap: 8 }]}>
         {effort.counts.total ? <Bar done={effort.counts.done} total={effort.counts.total} c={c} /> : <View style={{ width: 34 }} />}
-        <Text numberOfLines={1} style={{ ...ROW, color: c.fg, flexShrink: 1 }}>
+        <Text numberOfLines={1} style={{ ...c.type.row, color: c.fg, flexShrink: 1 }}>
           {effort.slug}
         </Text>
         {effort.mapStatus ? <Tag c={c} text={effort.mapStatus} /> : null}
         <View style={ui.grow} />
-        <Text style={{ ...SMALL, color: c.muted }}>{age(effort.touchedMs)}</Text>
+        <Text style={{ ...c.type.small, color: c.muted }}>{age(effort.touchedMs)}</Text>
       </View>
       <View style={[ui.line, { gap: 6, paddingLeft: 42, minHeight: 18, overflow: "hidden" }]}>
-        <Text style={{ ...SMALL, color: c.muted, flexShrink: 0 }}>
+        <Text style={{ ...c.type.small, color: c.muted, flexShrink: 0 }}>
           {effort.counts.total ? `${effort.counts.done}/${effort.counts.total}` : effort.hasMap ? "map only" : "no map"}
         </Text>
         {bound.length || suggested.length ? (
@@ -39,11 +39,11 @@ export function EffortRow(props: { c: Palette; overview: Overview; root: Root; e
             <WsChip key={workspace.id} c={c} name={workspace.name} prefix={chipPrefix(workspace, root)} suggested={!bound.includes(workspace)} />
           ))
         ) : (
-          <Text style={{ ...SMALL, color: c.muted, opacity: 0.7 }}>no workspace</Text>
+          <Text style={{ ...c.type.small, color: c.muted, opacity: 0.7 }}>no workspace</Text>
         )}
       </View>
       {!effort.counts.total && effort.destination ? (
-        <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, paddingLeft: 42 }}>
+        <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, paddingLeft: 42 }}>
           {effort.destination}
         </Text>
       ) : null}
@@ -83,11 +83,11 @@ export function UnboundView(props: {
 
   let body;
   if (!data || !workspace) {
-    body = <Text style={{ ...SMALL, color: c.muted, padding: 12 }}>{overview.isError ? String(overview.error) : "Loading efforts…"}</Text>;
+    body = <Text style={{ ...c.type.small, color: c.muted, padding: 12 }}>{overview.isError ? String(overview.error) : "Loading efforts…"}</Text>;
   } else if (!root && workspace.skipped) {
     body = (
       <View style={{ padding: 12, gap: 8 }}>
-        <Text style={{ ...SMALL, color: c.muted }}>
+        <Text style={{ ...c.type.small, color: c.muted }}>
           This folder's .scratch is skipped: {workspace.skipped}. Add it under Settings → Plugins → noice-efforts-dashboard → Efforts → Extra folders.
         </Text>
       </View>
@@ -95,8 +95,8 @@ export function UnboundView(props: {
   } else if (!root) {
     body = (
       <View style={{ padding: 12, gap: 8 }}>
-        <Text style={{ ...SMALL, color: c.muted }}>No efforts here: {workspace.dir} has no .scratch folder with efforts.</Text>
-        <Text style={{ ...SMALL, color: c.muted }}>Add folders under Settings → Plugins → noice-efforts-dashboard → Efforts, or open All efforts from the sidebar.</Text>
+        <Text style={{ ...c.type.small, color: c.muted }}>No efforts here: {workspace.dir} has no .scratch folder with efforts.</Text>
+        <Text style={{ ...c.type.small, color: c.muted }}>Add folders under Settings → Plugins → noice-efforts-dashboard → Efforts, or open All efforts from the sidebar.</Text>
       </View>
     );
   } else {
@@ -116,7 +116,7 @@ export function UnboundView(props: {
           />
         ) : props.mode === "unbound" ? (
           <View style={{ flexDirection: "row", gap: 6, paddingHorizontal: 12, paddingTop: 12, flexWrap: "wrap", alignItems: "center" }}>
-            <Text style={{ ...SMALL, color: c.muted, flexBasis: "100%", marginBottom: 4 }}>No effort for {workspace.name} yet. Pick one below.</Text>
+            <Text style={{ ...c.type.small, color: c.muted, flexBasis: "100%", marginBottom: 4 }}>No effort for {workspace.name} yet. Pick one below.</Text>
             <Button c={c} label="New effort" onPress={() => setCreating(true)} />
             <Button c={c} kind="ghost" label="No effort" title="This workspace has no effort; stop suggesting" onPress={() => bindOrToast(toast, props.workspaceId, { kind: "none" })} />
           </View>
@@ -184,19 +184,19 @@ export function SuggestionCard(props: {
   const { c, effort } = props;
   return (
     <View style={[props.flat ? { paddingHorizontal: 6 } : [styles.card, { backgroundColor: c.s1, borderColor: c.border }]]}>
-      <Text style={{ ...LABEL, color: c.muted }}>Suggested effort</Text>
+      <Text style={{ ...c.type.label, color: c.muted }}>Suggested effort</Text>
       <View style={[ui.line, { gap: 6 }]}>
         {props.flat ? <Icon name="Map" size={13} color={c.muted} /> : null}
-        <Text numberOfLines={1} style={{ fontSize: 14, lineHeight: 20, fontWeight: "600", color: c.fg, flexShrink: 1 }}>
+        <Text numberOfLines={1} style={{ ...c.type.base, fontWeight: "600", color: c.fg, flexShrink: 1 }}>
           {effort.slug}
         </Text>
         {effort.mapStatus ? <Tag c={c} text={effort.mapStatus} /> : null}
       </View>
       <View style={{ marginTop: 3 }}>
         <CountsLine c={c} counts={effort.counts} />
-        {!effort.counts.total ? <Text style={{ ...SMALL, color: c.muted }}>{effort.stateWord}</Text> : null}
+        {!effort.counts.total ? <Text style={{ ...c.type.small, color: c.muted }}>{effort.stateWord}</Text> : null}
       </View>
-      <Text numberOfLines={2} style={{ ...SMALL, color: c.muted }}>
+      <Text numberOfLines={2} style={{ ...c.type.small, color: c.muted }}>
         {props.reason}
       </Text>
       <View style={{ flexDirection: "row", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
@@ -239,16 +239,16 @@ export function NewEffortModal(props: {
       setBusy(false);
     }
   };
-  const input = [styles.input, { color: c.fg, borderColor: c.border, backgroundColor: c.s1 }];
+  const input = [styles.input, { fontSize: c.type.row.fontSize, color: c.fg, borderColor: c.border, backgroundColor: c.s1 }];
   return (
     <Modal title="New effort" icon={<Icon name="Map" size={18} color={c.fg} />} open={props.open} onOpenChange={props.onOpenChange}>
       <Modal.Content>
-        <Text style={{ ...SMALL, color: c.muted }}>
+        <Text style={{ ...c.type.small, color: c.muted }}>
           Starts a chat in {props.workspace.name} that charts {props.root.label}/.scratch/{clean || "<name>"}/map.md with the wayfinder skill, and binds
           this workspace to it. The plugin itself writes no effort files.
         </Text>
         <TextInput value={slug} onChangeText={setSlug} placeholder="Folder name, e.g. acme-onboarding" placeholderTextColor={c.muted} autoCapitalize="none" style={input} />
-        {taken ? <Text style={{ ...SMALL, color: c.amber }}>{clean} already exists; bind it from the list instead.</Text> : null}
+        {taken ? <Text style={{ ...c.type.small, color: c.amber }}>{clean} already exists; bind it from the list instead.</Text> : null}
         <TextInput value={goal} onChangeText={setGoal} placeholder="Goal in a sentence (optional)" placeholderTextColor={c.muted} multiline style={[input, { minHeight: 60 }]} />
         <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 6 }}>
           <Button c={c} kind="ghost" label="Cancel" onPress={() => props.onOpenChange(false)} />
@@ -262,5 +262,5 @@ export function NewEffortModal(props: {
 const styles = StyleSheet.create({
   card: { marginHorizontal: 12, marginTop: 12, padding: 12, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth * 2 },
   erow: { paddingHorizontal: 12, paddingVertical: 5, gap: 1 },
-  input: { borderWidth: StyleSheet.hairlineWidth * 2, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6, fontSize: 13 },
+  input: { borderWidth: StyleSheet.hairlineWidth * 2, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
 });

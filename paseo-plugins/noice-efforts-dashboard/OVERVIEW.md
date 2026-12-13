@@ -95,6 +95,12 @@ records the resolution.
 - Every clickable thing shows hover (web) and press: a fill one step from what it rests on
   (`hover` / `press` / `hoverHot` in `marks.tsx`: 6 % / 12 % toward the text colour, about
   Paseo's own sidebar step; surface1 alone was ~5 levels and invisible). Links underline on hover.
+- Text follows Settings → Appearance (`theme.fontSize`, Paseo 0.21+; `type` in `marks.tsx`):
+  lists, headers, chips and inputs scale with the Interface size (14/20 titles, 13 rows, 12/17
+  the rest, 11 labels at its default 14); markdown prose and headings with the Content size (13/19
+  at its default 15); inline code and raw text (11.5) with the Code size. Line heights scale in
+  proportion; rows, chips, buttons and the All efforts table's fixed columns grow with their text.
+  Older apps get Paseo's default sizes.
 
 ## Data rules
 - Roots: the `.scratch` of every Paseo workspace (realpath, deduped, so worktrees share their

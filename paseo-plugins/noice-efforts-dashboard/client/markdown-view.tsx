@@ -1,3 +1,4 @@
+// Markdown rendering copied from noice-omp-slash-aliases (plain React Native: the SDK has no Markdown component).
 import { openExternalUrl } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/react-native";
 import { useMemo } from "react";
@@ -6,15 +7,12 @@ import { type Block, parseMarkdown, type Span } from "./markdown";
 import { MONO, type Palette } from "./marks";
 import { underlineOnHover } from "./web";
 
-/** Copied from noice-omp-slash-aliases (plain React Native: the SDK has no Markdown component). */
-const HEADING_SIZE = [16, 15, 14, 13, 13, 13];
-
 interface Props {
   source: string;
   c: Palette;
   /** Relative links (effort docs). External URLs open in the browser. */
   onLink?(href: string): void;
-  /** 13/19 prose (viewer) or 12/17 (fold bodies). */
+  /** 13/19 prose (viewer) or 12/17 (fold bodies), at the default Content size. */
   small?: boolean;
 }
 
@@ -24,7 +22,7 @@ function Spans({ spans, c, onLink }: { spans: Span[]; c: Palette; onLink?(href: 
       ...(span.bold ? { fontWeight: "600" } : {}),
       ...(span.italic ? { fontStyle: "italic" } : {}),
       ...(span.strike ? { textDecorationLine: "line-through", color: c.muted } : {}),
-      ...(span.code ? { fontFamily: MONO, fontSize: 12, backgroundColor: c.s2, borderRadius: 4, paddingHorizontal: 3 } : {}),
+      ...(span.code ? { fontFamily: MONO, fontSize: c.type.code, backgroundColor: c.s2, borderRadius: 4, paddingHorizontal: 3 } : {}),
       ...(span.url ? { color: c.green } : {}),
     };
     const url = span.url;
@@ -48,14 +46,12 @@ function Spans({ spans, c, onLink }: { spans: Span[]; c: Palette; onLink?(href: 
 
 function BlockView({ block, c, onLink, text }: { block: Block; c: Palette; onLink?(href: string): void; text: TextStyle }) {
   switch (block.type) {
-    case "heading": {
-      const fontSize = HEADING_SIZE[block.level - 1];
+    case "heading":
       return (
-        <Text selectable style={[text, { fontSize, lineHeight: Math.round(fontSize * 1.35), fontWeight: "600" }]}>
+        <Text selectable style={[text, c.type.headings[block.level - 1], { fontWeight: "600" }]}>
           <Spans spans={block.spans} c={c} onLink={onLink} />
         </Text>
       );
-    }
     case "paragraph":
       return (
         <Text selectable style={text}>
@@ -82,7 +78,7 @@ function BlockView({ block, c, onLink, text }: { block: Block; c: Palette; onLin
     case "code":
       return (
         <ScrollView horizontal style={[styles.code, { backgroundColor: c.s1, borderColor: c.border }]}>
-          <Text selectable style={{ color: c.fg, fontFamily: MONO, fontSize: 11.5, lineHeight: 16 }}>
+          <Text selectable style={{ color: c.fg, fontFamily: MONO, ...c.type.codeBlock }}>
             {block.text}
           </Text>
         </ScrollView>
@@ -123,7 +119,7 @@ function gapBefore(block: Block, previous: Block | undefined): number {
 
 export function MarkdownView({ source, c, onLink, small }: Props) {
   const blocks = useMemo(() => parseMarkdown(source), [source]);
-  const text: TextStyle = { color: c.fg, ...(small ? { fontSize: 12, lineHeight: 17 } : { fontSize: 13, lineHeight: 19 }) };
+  const text: TextStyle = { color: c.fg, ...(small ? c.type.proseSmall : c.type.prose) };
   return (
     <View>
       {blocks.map((block, index) => (

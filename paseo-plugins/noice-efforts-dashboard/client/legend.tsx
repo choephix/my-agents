@@ -2,13 +2,13 @@ import { Icon } from "@getpaseo/plugin/client/react-native";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Interactive } from "./interactive";
-import { Bar, Glyph, LABEL, type Palette } from "./marks";
+import { Bar, Glyph, type Palette } from "./marks";
 
 function LegendRow({ c, sym, text }: { c: Palette; sym: ReactNode; text: string }) {
   return (
     <View style={styles.legendRow}>
       <View style={styles.sym}>{sym}</View>
-      <Text style={{ fontSize: 12.5, lineHeight: 16, color: c.fg, flex: 1 }}>{text}</Text>
+      <Text style={{ ...c.type.legend, color: c.fg, flex: 1 }}>{text}</Text>
     </View>
   );
 }
@@ -17,11 +17,11 @@ function LegendRow({ c, sym, text }: { c: Palette; sym: ReactNode; text: string 
 export function Legend({ c, global }: { c: Palette; global?: boolean }) {
   return (
     <View style={{ paddingHorizontal: 12, paddingTop: 2, paddingBottom: 4 }}>
-      <Text style={{ ...LABEL, color: c.muted, marginVertical: 3 }}>Legend</Text>
+      <Text style={{ ...c.type.label, color: c.muted, marginVertical: 3 }}>Legend</Text>
       <LegendRow c={c} sym={<Glyph state="ready" c={c} />} text="open, nothing blocks it" />
       <LegendRow
         c={c}
-        sym={<Text style={{ ...LABEL, color: c.fg }}>next</Text>}
+        sym={<Text style={{ ...c.type.label, color: c.fg }}>next</Text>}
         text="lowest-numbered open ticket nothing blocks and no agent has claimed"
       />
       <LegendRow c={c} sym={<Glyph state="blocked" c={c} />} text="blocked by an open ticket" />
@@ -34,7 +34,7 @@ export function Legend({ c, global }: { c: Palette; global?: boolean }) {
           sym={
             <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
               <Icon name="GitBranch" size={12} color={c.muted} />
-              <Text style={{ ...LABEL, color: c.amber }}>3</Text>
+              <Text style={{ ...c.type.label, color: c.amber }}>3</Text>
             </View>
           }
           text="files & commits; amber: files not committed"
@@ -44,7 +44,7 @@ export function Legend({ c, global }: { c: Palette; global?: boolean }) {
       <LegendRow
         c={c}
         sym={
-          <Text style={{ ...LABEL, color: c.muted, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: c.border, borderRadius: 5, paddingHorizontal: 4 }}>
+          <Text style={{ ...c.type.label, color: c.muted, borderWidth: StyleSheet.hairlineWidth * 2, borderColor: c.border, borderRadius: 5, paddingHorizontal: 4 }}>
             Edu?
           </Text>
         }
@@ -86,11 +86,11 @@ export function Menu(props: { c: Palette; items: MenuItem[]; legend?: "panel" | 
             style={({ hovered, pressed }) => [styles.item, pressed ? { backgroundColor: c.press } : hovered ? { backgroundColor: c.hover } : null]}
           >
             <Icon name={item.icon} size={13} color={c.muted} />
-            <Text numberOfLines={1} style={{ fontSize: 13, color: item.muted ? c.muted : c.fg, flexShrink: 1 }}>
+            <Text numberOfLines={1} style={{ fontSize: c.type.row.fontSize, color: item.muted ? c.muted : c.fg, flexShrink: 1 }}>
               {item.label}
             </Text>
             {item.hint ? (
-              <Text numberOfLines={1} style={{ ...LABEL, color: c.muted, marginLeft: "auto", flexShrink: 1, paddingLeft: 8 }}>
+              <Text numberOfLines={1} style={{ ...c.type.label, color: c.muted, marginLeft: "auto", flexShrink: 1, paddingLeft: 8 }}>
                 {item.hint}
               </Text>
             ) : null}
@@ -118,5 +118,5 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     elevation: 12,
   },
-  item: { flexDirection: "row", alignItems: "center", gap: 8, height: 28, paddingHorizontal: 12 },
+  item: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28, paddingHorizontal: 12 },
 });

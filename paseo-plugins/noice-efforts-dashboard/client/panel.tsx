@@ -3,7 +3,7 @@ import { useToast } from "@getpaseo/plugin/client/react-native";
 import { Text, View } from "react-native";
 import { useOverview, useVisible } from "./data";
 import { EffortView } from "./effort-view";
-import { colorsOf, ROW, SMALL } from "./marks";
+import { colorsOf } from "./marks";
 import { bindOrToast } from "./runtime";
 import { Button } from "./ui";
 import { UnboundView } from "./unbound-view";
@@ -19,7 +19,7 @@ export function EffortsPanel({ workspaceId, theme, layout, navigation }: PluginW
   let body;
   if (!overview.data) {
     body = (
-      <Text style={{ ...SMALL, color: c.muted, padding: 12 }}>
+      <Text style={{ ...c.type.small, color: c.muted, padding: 12 }}>
         {overview.isError ? `Efforts unavailable: ${String(overview.error)}` : "Loading efforts…"}
       </Text>
     );
@@ -38,8 +38,8 @@ export function EffortsPanel({ workspaceId, theme, layout, navigation }: PluginW
   } else if (binding?.kind === "none") {
     body = (
       <View style={{ padding: 12, gap: 8 }}>
-        <Text style={{ ...ROW, color: c.fg, fontWeight: "600" }}>No effort</Text>
-        <Text style={{ ...SMALL, color: c.muted }}>You said {workspace?.name ?? "this workspace"} serves no effort, so nothing is suggested.</Text>
+        <Text style={{ ...c.type.row, color: c.fg, fontWeight: "600" }}>No effort</Text>
+        <Text style={{ ...c.type.small, color: c.muted }}>You said {workspace?.name ?? "this workspace"} serves no effort, so nothing is suggested.</Text>
         <View style={{ flexDirection: "row" }}>
           <Button c={c} label="Choose an effort" onPress={() => bindOrToast(toast, workspaceId, { kind: "clear" })} />
         </View>

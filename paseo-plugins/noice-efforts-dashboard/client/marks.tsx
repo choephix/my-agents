@@ -1,13 +1,8 @@
-import type { PluginTheme } from "@getpaseo/plugin";
+import type { PluginFontSizes, PluginTheme } from "@getpaseo/plugin";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { Platform, StyleSheet, Text, View, type TextStyle } from "react-native";
 import type { Counts, TicketState } from "../shared/rpc";
 
-/** Paseo's default type ramp (Interface size 14): 14/20 titles, 13 rows, 12/17 the rest, 11 labels. */
-export const BASE = { fontSize: 14, lineHeight: 20 } as const;
-export const ROW = { fontSize: 13, lineHeight: 18 } as const;
-export const SMALL = { fontSize: 12, lineHeight: 17 } as const;
-export const LABEL = { fontSize: 11, lineHeight: 15 } as const;
 export const MONO = Platform.select({
   ios: "ui-monospace",
   web: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
@@ -36,11 +31,66 @@ export interface Palette {
   press: string;
   hoverS1: string;
   hoverHot: string;
+  type: TypeRamp;
+}
+
+export interface TextSize {
+  fontSize: number;
+  lineHeight: number;
 }
 
 /**
- * Colours drawn from Paseo's theme. Done/bars use the success green; amber (statusWarning, the
- * colour of a modified file in the Changes tab) means "changed here, not committed" and nothing else.
+ * Text sizes from Settings → Appearance (`theme.fontSize`). At Paseo's defaults (Interface 14,
+ * Content 15, Code 12): `base` 14/20 titles, `title` 15/21 big titles, `row` 13/18, `small` 12/17
+ * the rest, `label` 11/15, `legend` 12.5/16; markdown `prose` 13/19, `proseSmall` 12/17 and its
+ * `headings` (levels 1–6) follow the Content size; `code` (12, inline code's font size) and
+ * `codeBlock` 11.5/16 follow the Code size.
+ */
+export interface TypeRamp {
+  base: TextSize;
+  title: TextSize;
+  row: TextSize;
+  small: TextSize;
+  label: TextSize;
+  legend: TextSize;
+  prose: TextSize;
+  proseSmall: TextSize;
+  headings: readonly TextSize[];
+  code: number;
+  codeBlock: TextSize;
+}
+
+/** Paseo's default sizes (`FONT_SIZE`), for apps before 0.21, which send no `theme.fontSize`. */
+const DEFAULT_SIZES: PluginFontSizes = { sm: 12, base: 14, lg: 16, xl: 18, "2xl": 20, "3xl": 22, "4xl": 26, content: 15, code: 12 };
+
+/** `px`/`lh` at the default size, times `k`; half-pixel font sizes so 11.5 and 12.5 survive. */
+function sized(px: number, lh: number, k: number): TextSize {
+  return { fontSize: Math.round(px * k * 2) / 2, lineHeight: Math.round(lh * k) };
+}
+
+function typeOf(f: PluginFontSizes): TypeRamp {
+  const ui = f.base / DEFAULT_SIZES.base;
+  const content = f.content / DEFAULT_SIZES.content;
+  const code = f.code / DEFAULT_SIZES.code;
+  return {
+    base: { fontSize: f.base, lineHeight: Math.round(20 * ui) },
+    title: sized(15, 21, ui),
+    row: sized(13, 18, ui),
+    small: { fontSize: f.sm, lineHeight: Math.round((f.sm * 17) / 12) },
+    label: sized(11, 15, ui),
+    legend: sized(12.5, 16, ui),
+    prose: sized(13, 19, content),
+    proseSmall: sized(12, 17, content),
+    headings: [16, 15, 14, 13, 13, 13].map((px) => sized(px, Math.round(px * 1.35), content)),
+    code: f.code,
+    codeBlock: sized(11.5, 16, code),
+  };
+}
+
+/**
+ * Colours and text sizes drawn from Paseo's theme. Done/bars use the success green; amber
+ * (statusWarning, the colour of a modified file in the Changes tab) means "changed here, not
+ * committed" and nothing else.
  */
 export function colorsOf(theme: PluginTheme): Palette {
   const { colors } = theme;
@@ -60,6 +110,7 @@ export function colorsOf(theme: PluginTheme): Palette {
     press: toward(colors.surface0, colors.foreground, PRESS) ?? colors.surface2,
     hoverS1: toward(colors.surface1, colors.foreground, HOVER) ?? colors.surface2,
     hoverHot: toward(colors.surface2, colors.foreground, HOVER) ?? colors.surface2,
+    type: typeOf(theme.fontSize ?? DEFAULT_SIZES),
   };
 }
 
@@ -235,7 +286,7 @@ export function WsChip({ name, prefix, suggested, hot, hovered, c }: { name: str
           : { backgroundColor: hot ? (hovered ? c.hover : c.s0) : hovered ? c.hoverHot : c.s2 },
       ]}
     >
-      <Text numberOfLines={1} style={{ ...SMALL, color: suggested ? c.muted : c.fg, flexShrink: 1 }}>
+      <Text numberOfLines={1} style={{ ...c.type.small, color: suggested ? c.muted : c.fg, flexShrink: 1 }}>
         {prefix ? <Text style={{ color: c.muted }}>{prefix} › </Text> : null}
         {name}
         {suggested ? "?" : ""}
@@ -249,7 +300,7 @@ export function Tag({ text, c, style }: { text: string; c: Palette; style?: Text
   return (
     <Text
       numberOfLines={1}
-      style={[{ ...LABEL, color: c.fg, backgroundColor: c.s2, borderRadius: 5, paddingHorizontal: 5, fontWeight: "500", flexShrink: 0 }, style]}
+      style={[{ ...c.type.label, color: c.fg, backgroundColor: c.s2, borderRadius: 5, paddingHorizontal: 5, fontWeight: "500", flexShrink: 0 }, style]}
     >
       {text}
     </Text>
@@ -261,7 +312,7 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    height: 20,
+    minHeight: 20,
     paddingHorizontal: 7,
     borderRadius: 6,
     minWidth: 0,

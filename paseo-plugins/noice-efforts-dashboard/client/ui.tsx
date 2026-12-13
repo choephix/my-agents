@@ -2,7 +2,7 @@ import { Icon, TextInput } from "@getpaseo/plugin/client/react-native";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, StyleSheet, Text, View, type StyleProp, type TextInput as NativeTextInput, type ViewStyle } from "react-native";
 import { Interactive } from "./interactive";
-import { Bar, Glyph, LABEL, ROW, SMALL, type Palette } from "./marks";
+import { Bar, Glyph, type Palette } from "./marks";
 import { onSlash, tooltip } from "./web";
 
 /** A full-width pressable row with hover and pressed states. */
@@ -86,7 +86,7 @@ export function Button(props: {
       onHoverIn={props.onHoverIn}
       style={({ hovered, pressed }) => [
         styles.button,
-        props.big ? { height: 34, paddingHorizontal: 14 } : null,
+        props.big ? { minHeight: 34, paddingHorizontal: 14 } : null,
         kind === "primary"
           ? { backgroundColor: c.accent, borderColor: c.accent, opacity: pressed || props.busy ? 0.75 : hovered ? 0.9 : 1 }
           : kind === "ghost"
@@ -95,7 +95,7 @@ export function Button(props: {
       ]}
     >
       {props.icon ? <Icon name={props.icon} size={13} color={color} /> : null}
-      <Text numberOfLines={1} style={{ ...SMALL, color, fontWeight: kind === "primary" ? "500" : "400" }}>
+      <Text numberOfLines={1} style={{ ...c.type.small, color, fontWeight: kind === "primary" ? "500" : "400" }}>
         {props.busy ? `${props.label}…` : props.label}
       </Text>
     </Interactive>
@@ -113,7 +113,7 @@ export function BackRow({ c, label, onBack, right }: { c: Palette; label: string
         style={({ hovered, pressed }) => [styles.backButton, pressed ? { backgroundColor: c.press } : hovered ? { backgroundColor: c.hover } : null]}
       >
         <Icon name="ChevronLeft" size={14} color={c.muted} />
-        <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, flexShrink: 1 }}>
+        <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flexShrink: 1 }}>
           {label}
         </Text>
       </Interactive>
@@ -144,12 +144,12 @@ export function FoldHeader(props: {
         style={({ hovered, pressed }) => [styles.foldPress, pressed ? { backgroundColor: c.press } : hovered ? { backgroundColor: c.hover } : null]}
       >
         <Icon name={props.open ? "ChevronDown" : "ChevronRight"} size={11} color={c.muted} />
-        <Text numberOfLines={1} style={{ ...ROW, color: c.fg, flexShrink: 0 }}>
+        <Text numberOfLines={1} style={{ ...c.type.row, color: c.fg, flexShrink: 0 }}>
           {props.name}
         </Text>
-        {props.count !== undefined ? <Text style={{ ...SMALL, color: c.muted, flexShrink: 0 }}>{props.count}</Text> : null}
+        {props.count !== undefined ? <Text style={{ ...c.type.small, color: c.muted, flexShrink: 0 }}>{props.count}</Text> : null}
         {!props.open && props.tail ? (
-          <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flex: 1, minWidth: 0 }}>
             {props.tail}
           </Text>
         ) : (
@@ -163,7 +163,7 @@ export function FoldHeader(props: {
 
 /** Small label above a group: `Blocked · 1`. */
 export function GroupLabel({ c, text }: { c: Palette; text: string }) {
-  return <Text style={{ ...LABEL, color: c.muted, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 2 }}>{text}</Text>;
+  return <Text style={{ ...c.type.label, color: c.muted, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 2 }}>{text}</Text>;
 }
 
 /** `▬ 0/9 done · 8 ready · 1 blocked` in words; the bar drops out when narrow. */
@@ -185,7 +185,7 @@ export function CountsLine(props: {
   return (
     <View style={styles.line}>
       {props.narrow ? null : <Bar done={counts.done} total={counts.total} c={c} />}
-      <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, flexShrink: 1 }}>
+      <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flexShrink: 1 }}>
         <Text style={{ color: c.fg, fontWeight: "500" }}>
           {counts.done}/{counts.total} done
         </Text>
@@ -228,7 +228,7 @@ export function SearchField(props: {
         onSubmitEditing={props.onSubmit}
         autoCorrect={false}
         autoCapitalize="none"
-        style={[styles.searchInput, { color: c.fg }, Platform.OS === "web" ? ({ outlineWidth: 0 } as object) : null]}
+        style={[styles.searchInput, { fontSize: c.type.row.fontSize, color: c.fg }, Platform.OS === "web" ? ({ outlineWidth: 0 } as object) : null]}
       />
       {props.value ? (
         <Interactive
@@ -241,7 +241,7 @@ export function SearchField(props: {
           <Icon name="X" size={13} color={c.muted} />
         </Interactive>
       ) : props.slash && Platform.OS === "web" && !props.compact ? (
-        <Text style={[styles.kbd, { color: c.muted, borderColor: c.border, backgroundColor: c.s0 }]}>/</Text>
+        <Text style={[styles.kbd, c.type.label, { color: c.muted, borderColor: c.border, backgroundColor: c.s0 }]}>/</Text>
       ) : null}
     </View>
   );
@@ -275,14 +275,14 @@ export function TicketRow(props: {
       onHoverOut={props.onHoverOut}
       hot={props.next}
       label={props.label ?? `${props.num} ${props.title}`}
-      style={[styles.ticket, props.big ? { height: 40, paddingHorizontal: 14 } : props.compact ? { height: 24, paddingHorizontal: 6 } : null]}
+      style={[styles.ticket, props.big ? { minHeight: 40, paddingHorizontal: 14 } : props.compact ? { minHeight: 24, paddingHorizontal: 6 } : null]}
     >
       <Glyph state={props.state} c={c} />
-      <Text style={{ ...SMALL, width: 18, flexShrink: 0, color: props.next ? c.fg : c.muted, fontVariant: ["tabular-nums"] }}>{props.num}</Text>
+      <Text style={{ ...c.type.small, width: 18, flexShrink: 0, color: props.next ? c.fg : c.muted, fontVariant: ["tabular-nums"] }}>{props.num}</Text>
       <Text
         numberOfLines={1}
         style={{
-          ...(props.big ? { fontSize: 15, lineHeight: 20 } : ROW),
+          ...(props.big ? { fontSize: c.type.title.fontSize, lineHeight: c.type.base.lineHeight } : c.type.row),
           color: dim ? c.muted : c.fg,
           fontWeight: props.next ? "500" : "400",
           flexShrink: 1,
@@ -292,7 +292,7 @@ export function TicketRow(props: {
       </Text>
       <View style={styles.grow} />
       {props.tail ? (
-        <Text numberOfLines={1} style={{ ...SMALL, color: props.next ? c.fg : c.muted, opacity: props.next ? 0.85 : 1, flexShrink: 0, paddingLeft: 6 }}>
+        <Text numberOfLines={1} style={{ ...c.type.small, color: props.next ? c.fg : c.muted, opacity: props.next ? 0.85 : 1, flexShrink: 0, paddingLeft: 6 }}>
           {props.tail}
         </Text>
       ) : null}
@@ -308,18 +308,18 @@ export const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    height: 26,
+    minHeight: 26,
     paddingHorizontal: 10,
     borderRadius: 6,
     borderWidth: StyleSheet.hairlineWidth * 2,
   },
-  back: { flexDirection: "row", alignItems: "center", gap: 2, height: 34, paddingHorizontal: 6, borderBottomWidth: StyleSheet.hairlineWidth },
-  backButton: { flexDirection: "row", alignItems: "center", gap: 4, height: 26, paddingHorizontal: 4, borderRadius: 6, flexShrink: 1 },
+  back: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 34, paddingHorizontal: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  backButton: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 26, paddingHorizontal: 4, borderRadius: 6, flexShrink: 1 },
   fold: { flexDirection: "row", alignItems: "center" },
-  foldPress: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: 28, paddingHorizontal: 12 },
+  foldPress: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 12 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, borderRadius: 7, borderWidth: StyleSheet.hairlineWidth * 2 },
-  searchInput: { flex: 1, minWidth: 0, fontSize: 13, paddingVertical: 0 },
-  kbd: { fontSize: 11, lineHeight: 15, paddingHorizontal: 5, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth * 2 },
+  searchInput: { flex: 1, minWidth: 0, paddingVertical: 0 },
+  kbd: { paddingHorizontal: 5, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth * 2 },
   clear: { width: 20, height: 20, borderRadius: 4, alignItems: "center", justifyContent: "center", marginRight: -4 },
-  ticket: { flexDirection: "row", alignItems: "center", gap: 8, height: 26, paddingHorizontal: 12 },
+  ticket: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 26, paddingHorizontal: 12 },
 });

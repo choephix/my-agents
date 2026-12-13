@@ -9,7 +9,7 @@ import { EffortView } from "./effort-view";
 import { age, openWords } from "./format";
 import { Interactive } from "./interactive";
 import { Menu } from "./legend";
-import { Bar, colorsOf, LABEL, SMALL, Tag, WsChip } from "./marks";
+import { Bar, colorsOf, Tag, WsChip, type Palette } from "./marks";
 import { chipPrefix, nextText, WEEK_MS, workspacesOf } from "./model";
 import { openPanel, SCREEN_ID } from "./runtime";
 import { SearchResults } from "./search-results";
@@ -38,6 +38,11 @@ interface Group {
   recent: EffortSummary[];
   others: EffortSummary[];
   idle: WorkspaceInfo[];
+}
+
+/** A table column `px` wide at the default Interface size (14), grown with it. */
+function colWidth(c: Palette, px: number) {
+  return { width: Math.round((px * c.type.base.fontSize) / 14) };
 }
 
 /** One group per `.scratch`: efforts with a workspace (bound or suggested), then this week's, then the rest. */
@@ -90,6 +95,7 @@ function workspaceFor(overview: Overview, effort: { root: string; slug: string }
 
 export function GlobalScreen({ theme, layout, params, navigation }: PluginScreenProps) {
   const c = colorsOf(theme);
+  const th = { fontSize: c.type.label.fontSize, color: c.muted };
   const compact = layout.compact;
   const { visible, onLayout, width } = useVisible();
   const overview = useOverview(visible);
@@ -116,7 +122,7 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
   if (!data) {
     return (
       <View style={{ flex: 1, backgroundColor: c.s0 }} onLayout={onLayout}>
-        <Text style={{ ...SMALL, color: c.muted, padding: gutter }}>{overview.isError ? String(overview.error) : "Loading efforts…"}</Text>
+        <Text style={{ ...c.type.small, color: c.muted, padding: gutter }}>{overview.isError ? String(overview.error) : "Loading efforts…"}</Text>
       </View>
     );
   }
@@ -202,13 +208,13 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
           style={[styles.card, here ? { borderLeftWidth: 3, borderLeftColor: c.fg, paddingLeft: 11 } : null]}
         >
           <View style={[ui.line, { alignItems: "flex-start" }]}>
-            <Text style={{ fontSize: 15, lineHeight: 21, color: c.fg, flexShrink: 1 }}>{effort.slug}</Text>
+            <Text style={{ ...c.type.title, color: c.fg, flexShrink: 1 }}>{effort.slug}</Text>
             {effort.mapStatus ? <Tag c={c} text={effort.mapStatus} style={{ marginTop: 3, ...(hot ? { backgroundColor: c.s0 } : null) }} /> : null}
-            <Text style={{ ...SMALL, color: c.muted, marginLeft: "auto", marginTop: 2 }}>{age(effort.touchedMs)}</Text>
+            <Text style={{ ...c.type.small, color: c.muted, marginLeft: "auto", marginTop: 2 }}>{age(effort.touchedMs)}</Text>
           </View>
           <View style={ui.line}>
             {effort.counts.total ? <Bar done={effort.counts.done} total={effort.counts.total} c={c} width={56} /> : null}
-            <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, flexShrink: 1 }}>
+            <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flexShrink: 1 }}>
               {effort.counts.total ? (
                 <>
                   {effort.counts.done}/{effort.counts.total}
@@ -221,17 +227,17 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
             </Text>
           </View>
           <View style={ui.line}>
-            <Text numberOfLines={1} style={{ ...SMALL, color: next.num ? c.fg : c.muted, flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ ...c.type.small, color: next.num ? c.fg : c.muted, flex: 1, minWidth: 0 }}>
               {next.num ? <Text style={{ color: c.muted }}>{next.num} </Text> : null}
               {next.num ? next.text : "—"}
             </Text>
             {chips.length ? (
               <View style={[ui.line, { gap: 4, flexShrink: 1, maxWidth: "60%" }]}>
                 {chips}
-                {all.length > 2 ? <Text style={{ ...SMALL, color: c.muted }}>+{all.length - 2}</Text> : null}
+                {all.length > 2 ? <Text style={{ ...c.type.small, color: c.muted }}>+{all.length - 2}</Text> : null}
               </View>
             ) : (
-              <Text style={{ ...SMALL, color: c.muted, opacity: 0.7 }}>no workspace</Text>
+              <Text style={{ ...c.type.small, color: c.muted, opacity: 0.7 }}>no workspace</Text>
             )}
           </View>
         </RowButton>
@@ -248,36 +254,36 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
         label={`Read ${effort.slug}`}
         style={[styles.grow, { paddingHorizontal: gutter }, here ? { borderLeftWidth: 3, borderLeftColor: c.fg, paddingLeft: gutter - 3 } : null]}
       >
-        <View style={[styles.cBar]}>
+        <View style={[styles.cBar, colWidth(c, 80)]}>
           {effort.counts.total ? (
             <>
               <Bar done={effort.counts.done} total={effort.counts.total} c={c} />
-              <Text style={{ ...SMALL, color: c.muted, fontVariant: ["tabular-nums"] }}>
+              <Text style={{ ...c.type.small, color: c.muted, fontVariant: ["tabular-nums"] }}>
                 {effort.counts.done}/{effort.counts.total}
               </Text>
             </>
           ) : (
-            <Text style={{ ...SMALL, color: c.muted, opacity: 0.7 }}>—</Text>
+            <Text style={{ ...c.type.small, color: c.muted, opacity: 0.7 }}>—</Text>
           )}
         </View>
         <View style={[styles.cName]}>
-          <Text numberOfLines={1} style={{ fontSize: 14, color: c.fg, flexShrink: here ? 0 : 1 }}>
+          <Text numberOfLines={1} style={{ fontSize: c.type.base.fontSize, color: c.fg, flexShrink: here ? 0 : 1 }}>
             {effort.slug}
           </Text>
           {effort.mapStatus ? <Tag c={c} text={effort.mapStatus} style={hot ? { backgroundColor: c.s0 } : undefined} /> : null}
-          {here && from ? <Text numberOfLines={1} style={{ fontSize: 11, color: c.fg, opacity: 0.8, flexShrink: 1 }}>you came from {from.name}</Text> : null}
+          {here && from ? <Text numberOfLines={1} style={{ fontSize: c.type.label.fontSize, color: c.fg, opacity: 0.8, flexShrink: 1 }}>you came from {from.name}</Text> : null}
         </View>
         {selected ? null : (
-          <Text numberOfLines={1} style={[styles.cOpen, { ...SMALL, color: c.muted }]}>
+          <Text numberOfLines={1} style={[styles.cOpen, { ...c.type.small, color: c.muted }]}>
             {!effort.counts.total && effort.destination ? effort.destination : words}
           </Text>
         )}
-        <View style={styles.cWs}>{chips.length ? chips : <Text style={{ ...SMALL, color: c.muted, opacity: 0.7 }}>no workspace</Text>}</View>
-        <Text numberOfLines={1} style={[styles.cNext, { ...SMALL, color: next.num ? c.fg : c.muted }]}>
+        <View style={styles.cWs}>{chips.length ? chips : <Text style={{ ...c.type.small, color: c.muted, opacity: 0.7 }}>no workspace</Text>}</View>
+        <Text numberOfLines={1} style={[styles.cNext, { ...c.type.small, color: next.num ? c.fg : c.muted }]}>
           {next.num ? <Text style={{ color: c.muted }}>{next.num} </Text> : null}
           {next.text}
         </Text>
-        <Text style={[styles.cAge, { ...SMALL, color: c.muted }]}>{age(effort.touchedMs)}</Text>
+        <Text style={[styles.cAge, colWidth(c, 48), { ...c.type.small, color: c.muted }]}>{age(effort.touchedMs)}</Text>
       </RowButton>
     );
   };
@@ -286,9 +292,9 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
     <View key={key}>
       <RowButton c={c} onPress={() => setFolds(toggleIn(folds, key))} style={[styles.gfold, { paddingHorizontal: gutter - 2 }]}>
         <Icon name={folds.has(key) ? "ChevronDown" : "ChevronRight"} size={11} color={c.muted} />
-        <Text style={{ ...SMALL, color: c.muted, flexShrink: 0 }}>{label}</Text>
+        <Text style={{ ...c.type.small, color: c.muted, flexShrink: 0 }}>{label}</Text>
         {!folds.has(key) ? (
-          <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, opacity: 0.75, flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, opacity: 0.75, flex: 1, minWidth: 0 }}>
             {names}
           </Text>
         ) : null}
@@ -320,7 +326,7 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
                 on ? { backgroundColor: hovered || pressed ? c.hoverHot : c.s2 } : { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: c.border, backgroundColor: pressed ? c.press : hovered ? c.hover : "transparent" },
               ]}
             >
-              <Text style={{ fontSize: 12, color: on ? c.fg : c.muted }}>
+              <Text style={{ fontSize: c.type.small.fontSize, color: on ? c.fg : c.muted }}>
                 {root.label} <Text style={{ opacity: 0.8 }}>{root.efforts.length}</Text>
               </Text>
             </Interactive>
@@ -328,16 +334,16 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
         })}
         {from && !chosen ? (
           <View style={[ui.line, { gap: 0, marginLeft: 6 }]}>
-            <Text style={{ fontSize: 12, color: c.muted }}>showing {from.name}'s project · </Text>
+            <Text style={{ fontSize: c.type.small.fontSize, color: c.muted }}>showing {from.name}'s project · </Text>
             <Interactive accessibilityRole="button" onPress={() => setChosen(new Set(data.roots.map((root) => root.root)))} style={() => null}>
-              {({ hovered }) => <Text style={{ fontSize: 12, color: hovered ? c.fg : c.muted, textDecorationLine: "underline" }}>show all</Text>}
+              {({ hovered }) => <Text style={{ fontSize: c.type.small.fontSize, color: hovered ? c.fg : c.muted, textDecorationLine: "underline" }}>show all</Text>}
             </Interactive>
           </View>
         ) : null}
       </ScrollView>
       {data.warnings.length ? (
         // Problems the server noticed (a mistyped Extra folder, unreadable settings); otherwise silent.
-        <Text style={{ ...SMALL, color: c.muted, paddingHorizontal: gutter, paddingTop: 6 }}>{data.warnings.join(" · ")}</Text>
+        <Text style={{ ...c.type.small, color: c.muted, paddingHorizontal: gutter, paddingTop: 6 }}>{data.warnings.join(" · ")}</Text>
       ) : null}
       {query.trim() ? (
         <SearchResults
@@ -354,12 +360,12 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
         <>
           {table ? (
             <View style={[styles.thead, { paddingHorizontal: gutter }]}>
-              <Text style={[styles.cBar, styles.th, { color: c.muted }]}>Done</Text>
-              <Text style={[styles.cName, styles.th, { color: c.muted }]}>Effort</Text>
-              {selected ? null : <Text style={[styles.cOpen, styles.th, { color: c.muted }]}>Open tickets</Text>}
-              <Text style={[styles.cWs, styles.th, { color: c.muted }]}>Workspaces</Text>
-              <Text style={[styles.cNext, styles.th, { color: c.muted }]}>Next ticket</Text>
-              <Text style={[styles.cAge, styles.th, { color: c.muted }]}>Touched</Text>
+              <Text style={[styles.cBar, colWidth(c, 80), th]}>Done</Text>
+              <Text style={[styles.cName, th]}>Effort</Text>
+              {selected ? null : <Text style={[styles.cOpen, th]}>Open tickets</Text>}
+              <Text style={[styles.cWs, th]}>Workspaces</Text>
+              <Text style={[styles.cNext, th]}>Next ticket</Text>
+              <Text style={[styles.cAge, colWidth(c, 48), th]}>Touched</Text>
             </View>
           ) : null}
           {groups.map((group) => {
@@ -371,8 +377,8 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
               <View key={group.root.root}>
                 <RowButton c={c} onPress={() => setCollapsed(toggleIn(collapsed, group.root.root))} style={[styles.ghead, { paddingHorizontal: gutter }]}>
                   <Icon name={isCollapsed ? "ChevronRight" : "ChevronDown"} size={12} color={c.muted} />
-                  <Text style={{ ...SMALL, color: c.fg, fontWeight: "600", flexShrink: 0 }}>{group.root.label}</Text>
-                  <Text numberOfLines={1} style={{ ...SMALL, color: c.muted, flexShrink: 1 }}>
+                  <Text style={{ ...c.type.small, color: c.fg, fontWeight: "600", flexShrink: 0 }}>{group.root.label}</Text>
+                  <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flexShrink: 1 }}>
                     {group.workspaces.length} workspace{group.workspaces.length === 1 ? "" : "s"}
                     {elsewhere.size ? ` (${[...elsewhere].map(([name, count]) => `${count} in ${name}`).join(", ")})` : ""} · {group.root.efforts.length} efforts
                   </Text>
@@ -381,7 +387,7 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
                   <>
                     {group.served.map((effort) => row(group, effort))}
                     {group.recent.length ? (
-                      <Text style={{ ...LABEL, color: c.muted, paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 2 }}>
+                      <Text style={{ ...c.type.label, color: c.muted, paddingHorizontal: gutter, paddingTop: 8, paddingBottom: 2 }}>
                         Touched this week, no workspace · {group.recent.length}
                       </Text>
                     ) : null}
@@ -434,17 +440,16 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
 const styles = StyleSheet.create({
   toolbar: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 12 },
   chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingTop: 10 },
-  pchip: { height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: "center" },
+  pchip: { minHeight: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: "center" },
   thead: { flexDirection: "row", gap: 12, paddingTop: 12, paddingBottom: 2 },
-  th: { fontSize: 11 },
   ghead: { flexDirection: "row", alignItems: "center", gap: 6, paddingTop: 10, paddingBottom: 3 },
-  grow: { flexDirection: "row", alignItems: "center", gap: 12, height: 30 },
+  grow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 30 },
   card: { paddingHorizontal: 14, paddingVertical: 10, gap: 4 },
-  gfold: { flexDirection: "row", alignItems: "center", gap: 6, height: 26 },
-  cBar: { width: 80, flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
+  gfold: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 26 },
+  cBar: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
   cName: { flex: 2, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, overflow: "hidden" },
   cOpen: { flex: 2.4, minWidth: 0 },
   cWs: { flex: 2, minWidth: 0, flexDirection: "row", gap: 4, overflow: "hidden" },
   cNext: { flex: 1.8, minWidth: 0 },
-  cAge: { width: 48, textAlign: "right", flexShrink: 0 },
+  cAge: { textAlign: "right", flexShrink: 0 },
 });
