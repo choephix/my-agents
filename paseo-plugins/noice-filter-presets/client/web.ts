@@ -89,10 +89,12 @@ export function sidebarCss(hostId: string, projects: Project[], hidden: Project[
   }
   if (hiddenRows.length) {
     // A status section (header + rows list) whose every row is hidden would show a bare heading.
-    // Sections with "Show more" stay: their unrendered rows may match.
+    // Sections with "Show more" stay: their unrendered rows may match. So do folded ones: since 0.21 a
+    // folded section still renders the open workspace's row, and its header must stay to unfold it.
     selectors.add(`div:has(> [data-testid^="sidebar-status-group-rows-"])`
       + `:not(:has([data-testid^="sidebar-workspace-row-"]:not(${hiddenRows.join(",")})))`
-      + `:not(:has([data-testid^="sidebar-status-group-show-more-"]))`);
+      + `:not(:has([data-testid^="sidebar-status-group-show-more-"]))`
+      + `:not(:has([data-testid^="sidebar-status-group-"][aria-expanded="false"]))`);
   }
   return selectors.size ? [...selectors].join(",\n") + " { display: none !important; }" : "";
 }

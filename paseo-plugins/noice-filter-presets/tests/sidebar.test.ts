@@ -60,6 +60,14 @@ describe("hiding the game project (company preset selected)", () => {
       `sidebar-workspace-row-${host}:wks_game_2`,
     ]);
   });
+
+  test("a folded status section keeps its header when its one shown row (the open workspace) is hidden", () => {
+    renderSidebar("status");
+    const header = document.querySelector("#done > div")!;
+    header.setAttribute("data-testid", "sidebar-status-group-done");
+    header.setAttribute("aria-expanded", "false");
+    expect(hiddenTestIds(css)).not.toContain("done");
+  });
 });
 
 describe("workspace updates", () => {
