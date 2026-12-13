@@ -1,0 +1,6 @@
+{
+  "id": "noice-usage-rings",
+  "name": "Usage rings",
+  "description": "One ring per account in the sidebar footer, with the provider's logo inside and one arc per usage limit. Reads omp usage and agy usage (Antigravity CLI) on the daemon.",
+  "requirements": { "paseo": ">=0.21.1" }
+}
