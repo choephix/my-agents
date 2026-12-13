@@ -41,9 +41,13 @@ export function trackPill(agentId: string, node: unknown): () => void {
   };
 }
 
-/** Web only: Paseo always draws a 16 px icon slot in a pill; hide it so the pill is label-only. */
+/** Web only: Paseo always draws a 16 px icon slot in a pill; hide it so the pill is label-only.
+ *  The slot is the pill button's child holding `node`, however deep Paseo nests the icon in it. */
 export function hideIconSlot(node: unknown): void {
-  const slot = isWeb ? (node as DomElement | null)?.parentElement : null;
+  const pill = isWeb ? (node as DomElement | null)?.closest('button, [role="button"]') : null;
+  if (!pill) return;
+  let slot = (node as DomElement).parentElement;
+  while (slot && slot.parentElement !== pill) slot = slot.parentElement;
   if (slot) slot.style.display = "none";
 }
 
