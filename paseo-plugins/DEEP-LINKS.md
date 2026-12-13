@@ -42,7 +42,7 @@ host, then shows the screen. The host must already be paired in that browser.
 | Host settings section | `/settings/hosts/<serverId>/<section>` |
 | Project settings | `/settings/hosts/<serverId>/projects/<projectId>` |
 | New-workspace form, prefilled | `/new?serverId=<id>&dir=<folder>&name=<name>&projectId=<id>&draftId=<id>` (all optional) |
-| Sessions, schedules | `/sessions`, `/h/<serverId>/sessions`, `/schedules` |
+| Schedules | `/schedules` (`/sessions` and `/h/<serverId>/sessions` only redirect home since 0.21; History is now Command Center's Archived tab, opened with `Cmd/Ctrl+Y` or the sidebar footer's Archived button, with no URL of its own) |
 | Open project | `/open-project`, `/h/<serverId>/open-project` |
 
 App settings sections: `general`, `appearance`, `sidebar`, `chat`, `terminal`,
