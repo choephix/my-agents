@@ -258,8 +258,9 @@ export function startWeb({ store, openAgent, fillComposer }: WebActions): () => 
 
   function scan(): void {
     scanQueued = false;
-    // Paseo's compact (phone) layout has no panes and no agent tabs to tell which chat a row is in.
-    store.setCompact(!document.querySelector('[data-testid^="workspace-pane-"]') && !!document.querySelector('[data-testid="agent-chat-scroll"]'));
+    // Paseo's compact (phone) layout has no tab rail, so no agent tabs to tell which chat a row is in.
+    // Since 0.21 it does render panes, so the missing rail is the tell, not a missing pane.
+    store.setCompact(!document.querySelector('[data-testid="workspace-tabs-row"]') && !!document.querySelector('[data-testid="agent-chat-scroll"]'));
     const seen = new Set<string>();
     for (const { scroll, agentId } of chats()) {
       seen.add(agentId);

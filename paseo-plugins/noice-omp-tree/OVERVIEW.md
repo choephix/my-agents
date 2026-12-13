@@ -43,8 +43,8 @@ cannot load it fails at once with a toast naming the overlay (no reload, no wait
   OMP session file and imports it as a new agent "‹title› · branch", child of the original
   (`paseo.parent-agent-id`), same model/mode/thinking. The original is untouched.
 
-**Phones** (native apps and Paseo's compact web layout): no message icons (no DOM / no pane to
-match rows to a chat). The branch list has the offer (Summarize them with focus field, Undo, ×,
+**Phones** (native apps and Paseo's compact web layout, told apart by its missing tab rail): no
+message icons (no DOM / no tab to match rows to a chat). The branch list has the offer (Summarize them with focus field, Undo, ×,
 progress with Cancel), the branches, and **Go back to** (your own messages, newest first; restarts
 before that message and puts it in the composer).
 - Under 600 px wide (phone layouts, the native phone apps) there is no Tree pill. The workspace ⋯
