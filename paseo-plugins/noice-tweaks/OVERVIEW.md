@@ -24,9 +24,10 @@ the daemon's settings arrive instead of jumping; the daemon's values win once re
 
 ## Current tweaks
 
-**Compact sidebar rows** (2026-10-19). Workspace, "New workspace" and "Show more" rows go from
-36px to 28px, the same height as the History/Search rows at the top of the sidebar. Project
-headers (group by project) and status headers (group by status) go from 40px and 36px to 32px.
+**Compact sidebar rows** (2026-10-19). Workspace rows go from 36px to 28px. Since Paseo 0.21,
+project and status group headers (30px) and "New workspace" / "Show more" links (24px) are
+already shorter than the tweak's old 32px and 28px, so it leaves them alone (until 0.21 it
+shrank them too).
 Paseo's 2px gap between rows stays, so a hovered row stays separate from the selected one. Text
 size, indentation, icons, colors and menus are Paseo's own. Rows with PR/check details still grow
 to fit (44px instead of 52px). Below 720px wide (Paseo's phone/narrow layout) nothing changes and
@@ -135,7 +136,8 @@ style element is removed live). Enable again: `… plugin enable noice-tweaks`.
 
 ## Live proof (2026-10-19, app.paseo.sh against the 0.11.4 daemon, dark theme)
 
-Measured with the plugin on/off in the same tab:
+Measured with the plugin on/off in the same tab. Header and link rows no longer apply since 0.21
+(see above):
 
 | Element | Paseo | With plugin |
 | --- | --- | --- |
