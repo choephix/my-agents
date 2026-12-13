@@ -10,6 +10,7 @@ const AgentSchema = z.object({
   requiresAttention: z.boolean().nullish(),
   attentionReason: z.string().nullish(),
   pendingPermissions: z.array(z.unknown()).nullish(),
+  waitingOn: z.number().nullish(),
   labels: z.record(z.string(), z.string()).nullish(),
   attentionTimestamp: z.string().nullish(),
   updatedAt: z.string().nullish(),
@@ -26,6 +27,8 @@ export interface AgentInfo {
   requiresAttention: boolean;
   attentionReason: string | null;
   pendingPermissions: number;
+  /** Background work and watches it waits on after its turn ended (Paseo 0.21's waiting ring). */
+  waitingOn: number;
   /** ISO time it started wanting attention, else its last update. */
   at: string | null;
 }
@@ -61,6 +64,7 @@ export function readAgent(raw: unknown): AgentInfo | null {
     requiresAttention: agent.requiresAttention === true,
     attentionReason: agent.attentionReason ?? null,
     pendingPermissions: agent.pendingPermissions?.length ?? 0,
+    waitingOn: agent.waitingOn ?? 0,
     at: agent.attentionTimestamp ?? agent.updatedAt ?? null,
   };
 }
@@ -105,13 +109,16 @@ export function withWorkingSubagents(agents: ReadonlyMap<string, AgentInfo>): Se
   return ids;
 }
 
-/** `subagentsWorking`: a sub-agent below it is still working (see `withWorkingSubagents`). */
+/**
+ * `subagentsWorking`: a sub-agent below it is still working (see `withWorkingSubagents`).
+ * A tab waiting on background work stays blue, in the place Paseo's `deriveAgentStateBucket` gives "waiting".
+ */
 export function dotState(agent: AgentInfo, subagentsWorking: boolean): DotState {
   if (agent.pendingPermissions > 0 || (agent.requiresAttention && agent.attentionReason === "permission")) {
     return "permission";
   }
   if (agent.status === "error" || (agent.requiresAttention && agent.attentionReason === "error")) return "error";
-  if (isWorking(agent) || subagentsWorking) return "running";
+  if (isWorking(agent) || subagentsWorking || agent.waitingOn > 0) return "running";
   if (agent.requiresAttention) return "finished";
   return "read";
 }

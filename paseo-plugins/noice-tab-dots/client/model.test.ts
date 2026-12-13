@@ -3,7 +3,7 @@ import { type AgentInfo, isLightText, rowDots, unreadList, unreadListKey, withWo
 
 const tab = (id: string, extra: Partial<AgentInfo> = {}): AgentInfo => ({
   id, workspaceId: "wks_1", parentId: null, tangent: false, title: id, status: "idle", requiresAttention: false,
-  attentionReason: null, pendingPermissions: 0, at: "2026-10-20T10:00:00.000Z", ...extra,
+  attentionReason: null, pendingPermissions: 0, waitingOn: 0, at: "2026-10-20T10:00:00.000Z", ...extra,
 });
 const mapOf = (...agents: AgentInfo[]) => new Map(agents.map((agent) => [agent.id, agent]));
 
@@ -62,6 +62,11 @@ describe("sub-agents still working", () => {
   test("a running grandchild marks the root through an idle child", () => {
     const agents = mapOf(tab("root"), tab("kid", { parentId: "root" }), tab("grandkid", { parentId: "kid", status: "running" }));
     expect(stateOf(agents, "root")).toBe("running");
+  });
+
+  test("a finished tab still waiting on background work is running; permission still wins", () => {
+    expect(stateOf(mapOf(tab("root", { ...finished, waitingOn: 2 })), "root")).toBe("running");
+    expect(stateOf(mapOf(tab("root", { pendingPermissions: 1, waitingOn: 2 })), "root")).toBe("permission");
   });
 
   test("an initializing child counts as working", () => {

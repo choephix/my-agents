@@ -21,7 +21,7 @@ function addRow(key: string, parent: Element = document.body): HTMLElement {
 function unread(id: string, workspaceId: string, extra: Partial<AgentInfo> = {}): AgentInfo {
   return {
     id, workspaceId, parentId: null, tangent: false, title: `Tab ${id}`, status: "idle", requiresAttention: true,
-    attentionReason: "finished", pendingPermissions: 0, at: null, ...extra,
+    attentionReason: "finished", pendingPermissions: 0, waitingOn: 0, at: null, ...extra,
   };
 }
 const agentsOf = (...list: AgentInfo[]) => new Map(list.map((agent) => [agent.id, agent]));

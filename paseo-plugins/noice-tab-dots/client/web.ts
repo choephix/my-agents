@@ -173,9 +173,10 @@ const CSS = `
 @keyframes tab-dots-pulse { ${PULSE_KEYFRAMES.map(({ offset, opacity, transform }) => `${offset * 100}% { opacity: ${opacity}; transform: ${transform}; }`).join(" ")} }
 @media (prefers-reduced-motion: reduce) { [data-tab-dots-tip] i { animation: none !important; } }
 [data-tab-dots-tip][data-still] i { animation: none; }
-/* Right edge: the time's slot keeps 18 px for the hover menu; the dots take it until the row is hovered. */
+/* Right edge: the time's slot keeps 18 px for the hover menu; the dots take it until the row is hovered.
+   Only that slot: Paseo 0.21's waiting and heartbeat counts sit beside it in the same trailing box. */
 [${REPLACE}] [data-testid="sidebar-workspace-timestamp"] { display: none !important; }
-[${REPLACE}][${ALIGN}="edge"]:not(:hover):not(:focus-within) [${DOTS}] + div:has([data-testid="sidebar-workspace-timestamp"]) { display: none !important; }
+[${REPLACE}][${ALIGN}="edge"]:not(:hover):not(:focus-within) [${DOTS}] + div > div:has([data-testid="sidebar-workspace-timestamp"]) { display: none !important; }
 /* Left: the title stops growing, so the dots follow it; the time keeps the right edge. */
 [${ALIGN}="left"] div:has(+ [${DOTS}]) { flex: 0 1 auto !important; min-width: 0 !important; }
 [${ALIGN}="left"] [${DOTS}] { margin-right: auto; }
