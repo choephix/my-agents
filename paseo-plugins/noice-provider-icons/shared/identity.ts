@@ -21,8 +21,8 @@ export interface Owner { provider?: string; host?: string }
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const agentTab = new RegExp(`^workspace-tab-agent_(${UUID})$`);
-// The row's children carry `agent-row-title-<host>-<id>` etc.; those are not the row.
-const agentRow = new RegExp(`^agent-row-((?!title-|workspace-|project-|branch-).+)-(${UUID})$`);
+// Archived agents (Paseo 0.21.3): Command Center's Archived tab and the workspace menu's Archived page.
+const archivedAgentRow = new RegExp(`^(?:command-center-archived-agent|archived-agents-menu-agent)-(${UUID})$`);
 
 function agentProvider(directory: Directory, agentId: string): string | undefined {
   const provider = directory.agents.get(agentId);
@@ -43,12 +43,13 @@ export function ownerFromTestId(testId: string, directory: Directory, label?: st
   let host: string | undefined;
   let match: RegExpExecArray | null;
   if ((match = agentTab.exec(testId))) provider = agentProvider(directory, match[1]);
-  else if ((match = agentRow.exec(testId))) [provider, host] = [directory.agents.get(match[2]), match[1]];
+  // Archived agents are not in `agents`; their rows' props carry provider and host (tier 2), so no lookup.
+  else if ((match = archivedAgentRow.exec(testId))) provider = directory.agents.get(match[1]);
   else if ((match = /^command-center-model-([^:]+):([^:]+):/.exec(testId))) [provider, host] = [match[2], match[1]];
   else if (testId.startsWith("model-provider-")) {
     const id = testId.slice("model-provider-".length);
     if (directory.providers.has(id)) provider = id;
-  } else if (testId.startsWith("provider-catalog-tile-")) provider = testId.slice("provider-catalog-tile-".length);
+  } else if (testId.startsWith("provider-catalog-row-")) provider = testId.slice("provider-catalog-row-".length);
   else if (testId.startsWith("model-row-")) {
     // `model-row-<provider>-<model>`: ids may contain dashes, so take the longest known provider prefix.
     provider = providerPrefix(testId.slice("model-row-".length), directory.providers);
@@ -64,12 +65,9 @@ export function ownerFromTestId(testId: string, directory: Directory, label?: st
   return provider ? { provider, host } : undefined;
 }
 
-/** Host embedded in a test id even when the provider comes from Tier 2 props (archived rows, Command Center profiles). */
+/** Host embedded in a test id even when the provider comes from Tier 2 props (Command Center profiles). */
 export function hostFromTestId(testId: string): string | undefined {
-  let match: RegExpExecArray | null;
-  if ((match = agentRow.exec(testId))) return match[1];
-  if ((match = /^command-center-(?:model|profile)-([^:]+):/.exec(testId))) return match[1];
-  return undefined;
+  return /^command-center-(?:model|profile)-([^:]+):/.exec(testId)?.[1];
 }
 
 interface TabTarget { kind?: string; agentId?: string; parentAgentId?: string; setup?: { provider?: string } }

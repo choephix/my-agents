@@ -17,8 +17,10 @@ describe("tier 1: data-testid owners", () => {
     expect(ownerFromTestId("workspace-tab-agent_00000000-0000-0000-0000-000000000000", directory)).toBeUndefined();
     expect(ownerFromTestId("workspace-tab-terminal_00000000-0000-4000-8000-000000000003", directory)).toBeUndefined();
   });
-  test("history rows carry their host, which matters on host-less routes like /sessions", () => {
-    expect(ownerFromTestId(`agent-row-srv_example-${NILO_AGENT}`, directory)).toEqual({ provider: "omp-nilo", host: "srv_example" });
+  test("archived agent rows (Command Center tab, workspace menu) resolve agents the page knows; their host comes from props", () => {
+    expect(ownerFromTestId(`command-center-archived-agent-${NILO_AGENT}`, directory)).toEqual({ provider: "omp-nilo", host: undefined });
+    expect(ownerFromTestId(`archived-agents-menu-agent-${CLAUDE_AGENT}`, directory)?.provider).toBe("claude");
+    expect(ownerFromTestId(`command-center-unarchive-agent-${NILO_AGENT}`, directory)).toBeUndefined();
   });
   test("model rows pick the longest provider id prefix: omp-nilo is not omp", () => {
     expect(ownerFromTestId("model-row-omp-nilo-anthropic/claude-fable-5.1", directory)?.provider).toBe("omp-nilo");
@@ -38,8 +40,8 @@ describe("tier 1: data-testid owners", () => {
     expect(ownerFromTestId("command-center-model-srv_1:omp-nilo:model:variant", directory)).toEqual({ provider: "omp-nilo", host: "srv_1" });
     expect(ownerFromTestId("command-center-thinking-srv_1:omp-nilo:high", directory)).toBeUndefined();
   });
-  test("catalog tiles and the import filter trigger", () => {
-    expect(ownerFromTestId("provider-catalog-tile-goose", directory)?.provider).toBe("goose");
+  test("catalog rows and the import filter trigger", () => {
+    expect(ownerFromTestId("provider-catalog-row-goose", directory)?.provider).toBe("goose");
     expect(ownerFromTestId("import-session-filter-trigger", directory, "Filter: Oh My Pi (nilo)")?.provider).toBe("omp-nilo");
     expect(ownerFromTestId("import-session-filter-trigger", directory, "Filter: All providers")).toBeUndefined();
     expect(ownerFromTestId("other-filter", directory, "Filter: Oh My Pi (nilo)")).toBeUndefined();
@@ -69,14 +71,10 @@ describe("tier 1: data-testid owners", () => {
     expect(ownerFromTestId(`workspace-tab-agent_${unknown}`, watching)).toBeUndefined();
     expect(providerFromScopes([{ tab: { target: { kind: "agent", agentId: unknown } } }], watching)).toBeUndefined();
     expect(ownerFromTestId(`workspace-tab-agent_${NILO_AGENT}`, watching)?.provider).toBe("omp-nilo");
-    // History rows already fall back to their props; archived agents must not trigger fetches.
-    ownerFromTestId(`agent-row-srv_1-${unknown}`, watching);
+    // Archived rows already fall back to their props; archived agents must not trigger fetches.
+    ownerFromTestId(`command-center-archived-agent-${unknown}`, watching);
+    ownerFromTestId(`archived-agents-menu-agent-${unknown}`, watching);
     expect(asked).toEqual([unknown, unknown]);
-  });
-  test("history row children (title, workspace, project, branch) are not taken for the row", () => {
-    for (const part of ["title", "workspace", "project", "branch"]) {
-      expect(ownerFromTestId(`agent-row-${part}-srv_example-${NILO_AGENT}`, directory)).toBeUndefined();
-    }
   });
 });
 
@@ -125,8 +123,6 @@ describe("host ownership", () => {
     expect(hostFromScopes([{}, { serverId: "other-host" }])).toBe("other-host");
     expect(hostFromScopes([{ agent: { provider: "claude", serverId: "srv_a" } }])).toBe("srv_a");
     expect(hostFromScopes([{ provider: "claude" }])).toBeUndefined();
-    expect(hostFromTestId(`agent-row-srv_example-${NILO_AGENT}`)).toBe("srv_example");
-    expect(hostFromTestId(`agent-row-title-srv_example-${NILO_AGENT}`)).toBeUndefined();
     expect(hostFromTestId("command-center-profile-srv_1:agent_1:prof_1")).toBe("srv_1");
     expect(hostFromTestId("command-center-thinking-srv_1:omp-nilo:high")).toBeUndefined();
     expect(hostFromPath("/settings/hosts/this-host/providers")).toBe("this-host");

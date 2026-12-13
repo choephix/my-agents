@@ -121,12 +121,14 @@ export function startIcons(missing?: (agentId: string) => void) {
   style.setAttribute("data-plugin", "noice-provider-icons");
   document.head.appendChild(style);
 
-  /** Provider glyphs: Paseo's own provider marks (no Lucide class) and its Bot/PackagePlus fallbacks. */
+  /** Provider glyphs: Paseo's own provider marks (no Lucide class) and its Bot/PackagePlus fallbacks.
+   *  A sidebar CI check is also a square non-Lucide SVG, and on sub-agent rows it sits under props carrying a provider. */
   function isGlyph(svg: WebNode) {
     const cssClass = svg.getAttribute("class") ?? "";
     const width = Number(svg.getAttribute("width"));
     return width > 0 && width <= 64 && width === Number(svg.getAttribute("height")) &&
-      (!/\blucide\b/.test(cssClass) || /\blucide-(?:bot|package-plus)\b/.test(cssClass));
+      (!/\blucide\b/.test(cssClass) || /\blucide-(?:bot|package-plus)\b/.test(cssClass)) &&
+      !svg.closest('[data-testid^="sidebar-workspace-checks-"]');
   }
 
   function ownerOf(svg: WebNode): { provider?: string; host?: string } {
