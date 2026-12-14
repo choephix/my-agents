@@ -58,6 +58,9 @@ import type { AgentSession, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-
  *
  * A subscriber whose socket backs up past 1 MB is dropped; it subscribes again and gets the whole state.
  * Only the main agent listens; a subagent's memos belong to its parent. No timers while idle.
+ *
+ * An omp started with `INBOX_OFF` set opens no inbox: the desk's helper omps, which list or run a session's commands
+ * for it, would otherwise look like an omp holding a session and wake every desk watching the inbox folder.
  */
 
 const DIR = `${homedir()}/.omp/run/inbox`;
@@ -134,6 +137,7 @@ function withPictures(text: string, images: unknown): Content {
 }
 
 export default function inbox(pi: ExtensionAPI): void {
+	if (process.env.INBOX_OFF) return;
 	let bound = "";
 	let server: Server | null = null;
 	let latest: ExtensionContext | null = null;
