@@ -37,7 +37,7 @@ Installed from `~/workspace/my-agents/paseo-plugins/noice-usage-rings`. Refresh 
 
 ## Bars instead of rings
 
-**Show as → Bars** in Settings draws each account as its logo with one thin bar per limit stacked below it, each bar as wide as the logo. Logo and bars are 70% of the size setting wide (15 / 18 / 21 px). Bars follow the ring's order from top to bottom, fill left to right, and take the same colors as the arcs. A limit with no number shows an empty track. Accounts line up along the top of their logos, so stacks of different heights stay in line. Stale accounts draw at 45% opacity. Hover and click work as with rings.
+**Show as → Bars** in Settings draws each account as its logo with one thin bar per limit stacked below it. Bars are 70% of the size setting wide (15 / 18 / 21 px); the logo is 85% of the bar width, centered above them. Bars follow the ring's order from top to bottom, fill left to right, and take the same colors as the arcs. The empty part of a bar is the theme's text color at 22% opacity, so a limit with no number shows that empty track. Hovering an account raises its bars: the empty part goes to 38%, and the filled part takes a quarter of the text color on top. Accounts line up along the top of their logos, so stacks of different heights stay in line. Stale accounts draw at 45% opacity. Hover and click work as with rings.
 
 ## Hover card and click
 

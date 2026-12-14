@@ -40,11 +40,12 @@ interface RingProps {
   settings: RingSettings;
   theme: PluginTheme;
   size: number;
+  hovered: boolean;
   onHover(key: string | null): void;
   onPress(): void;
 }
 
-function Ring({ account, settings, theme, size, onHover, onPress }: RingProps) {
+function Ring({ account, settings, theme, size, hovered, onHover, onPress }: RingProps) {
   const { limits, icon } = useRing(account, settings, theme);
   const label = `${account.providerLabel}${account.plan ? ` ${account.plan}` : ""}: ${limits
     .map((limit) => `${limit.group ? `${limit.group} ` : ""}${limit.label} ${formatPct(limit.usedFraction)}`)
@@ -58,7 +59,15 @@ function Ring({ account, settings, theme, size, onHover, onPress }: RingProps) {
       onPress={onPress}
       testID={`usage-rings-ring-${account.key}`}
     >
-      <AccountGlyph account={account} limits={limits} icon={icon} settings={settings} theme={theme} size={size} />
+      <AccountGlyph
+        account={account}
+        limits={limits}
+        icon={icon}
+        settings={settings}
+        theme={theme}
+        size={size}
+        hovered={hovered}
+      />
     </Pressable>
   );
 }
@@ -123,6 +132,7 @@ export function RingsFooterItem({
           settings={settings}
           theme={theme}
           size={size}
+          hovered={account.key === hoveredKey}
           onHover={(key) => setHoveredKey((current) => (key ?? (current === account.key ? null : current)))}
           onPress={onPress}
         />
