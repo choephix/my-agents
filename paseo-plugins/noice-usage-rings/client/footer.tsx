@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginPopoverProps, PluginSidebarItemProps } from "@getpaseo/plugin/client";
-import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ComponentType, useMemo, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import type { UsageAccount, UsageSnapshot } from "../shared/model";
@@ -8,6 +8,7 @@ import { RING_SIZES, type RingSettings } from "../shared/settings";
 import { AccountDetails } from "./card";
 import { isShown, orderedAccounts, useRefresh, useRing, useRingSettings, useSnapshot } from "./data";
 import { formatPct } from "./format";
+import { AccountGlyph } from "./glyph";
 
 const GAP = 5;
 
@@ -57,7 +58,7 @@ function Ring({ account, settings, theme, size, onHover, onPress }: RingProps) {
       onPress={onPress}
       testID={`usage-rings-ring-${account.key}`}
     >
-      <Icon icon={icon} size={size} color={theme.colors.foreground} />
+      <AccountGlyph account={account} limits={limits} icon={icon} settings={settings} theme={theme} size={size} />
     </Pressable>
   );
 }
@@ -104,7 +105,15 @@ export function RingsFooterItem({
   return (
     <View
       onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}
-      style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: GAP, paddingHorizontal: 8, paddingVertical: 2 }}
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        // Bars stacks differ in height with their limit count; top-aligned, the logos stay in line.
+        alignItems: settings.display === "bars" ? "flex-start" : "center",
+        gap: GAP,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+      }}
       testID="usage-rings"
     >
       {accounts.map((account) => (

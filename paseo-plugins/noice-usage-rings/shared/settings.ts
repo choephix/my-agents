@@ -59,6 +59,8 @@ export const ringSettings = defineSettings({
     warnAt: z.number().int().min(1).max(100).default(60),
     dangerAt: z.number().int().min(1).max(100).default(85),
     ringSize: z.enum(["small", "medium", "large"]).default("medium"),
+    /** Each account as a ring around its logo, or as its logo with one bar per limit below it. */
+    display: z.enum(["rings", "bars"]).default("rings"),
     /** Whether accounts the plugin has not seen before appear on their own. */
     showNewAccounts: z.boolean().default(true),
     /** Account keys in the user's order; accounts not listed follow, in source order. */
@@ -69,6 +71,7 @@ export const ringSettings = defineSettings({
 
 export type RingSettings = z.infer<typeof ringSettings.schema>;
 export type ColorMode = RingSettings["colorMode"];
+export type Display = RingSettings["display"];
 export type SpentOverride = RingSettings["spentOverride"];
 
 export const DEFAULT_SETTINGS: RingSettings = ringSettings.schema.parse({});

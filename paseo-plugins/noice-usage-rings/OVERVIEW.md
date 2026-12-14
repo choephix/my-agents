@@ -35,6 +35,10 @@ Installed from `~/workspace/my-agents/paseo-plugins/noice-usage-rings`. Refresh 
 - **A limit with no number** from its source shows only its empty track, never 0%.
 - **Stale rings** draw at 45% opacity. This happens when a source's latest read failed and its numbers are from an earlier read.
 
+## Bars instead of rings
+
+**Show as → Bars** in Settings draws each account as its logo with one thin bar per limit stacked below it, each bar as wide as the logo. Logo and bars are 70% of the size setting wide (15 / 18 / 21 px). Bars follow the ring's order from top to bottom, fill left to right, and take the same colors as the arcs. A limit with no number shows an empty track. Accounts line up along the top of their logos, so stacks of different heights stay in line. Stale accounts draw at 45% opacity. Hover and click work as with rings.
+
 ## Hover card and click
 
 - **Hover:** provider, plan, email, then one bar per shown limit with its % and its reset time. Bars take their arc's color. A limit with no reset time yet reads "not started". The last line says how old the numbers are, or that they are stale and why.
@@ -46,13 +50,14 @@ Installed from `~/workspace/my-agents/paseo-plugins/noice-usage-rings`. Refresh 
 Stored per host, so the web, desktop and phone apps share them.
 
 - **Accounts:** every account the sources report, in the footer's order. Each row has:
-  - a live ring preview;
+  - a live preview in the chosen look;
   - an on/off switch for the account;
   - ↑ ↓ buttons to reorder;
   - **logo color**: the default text color, one of 9 swatches, or any `#RRGGBB`, so accounts of one provider are told apart by color;
   - one chip per limit, which turns that limit's arc on or off.
 - **Display:**
-  - ring size (22 / 26 / 30 px);
+  - **Show as**: Rings or Bars;
+  - **Size**: Small, Medium or Large (rings 22 / 26 / 30 px, bars 70% of that);
   - **Color by**: Limit type or Usage level;
   - with Usage level: the amber and red thresholds;
   - with Limit type: **Spent override** (At 100% (spent), At danger threshold, Off), **Danger from** when the override uses the threshold, and one color row per kind plus the spent color (hidden while the override is off). Each row has swatches, any `#RRGGBB`, and a reset to the default;
@@ -89,6 +94,7 @@ Both commands must be on the daemon's `PATH`. The Paseo unit's `PATH` includes `
 - `shared/model.ts`: snapshot shape and the `usage-rings.snapshot` RPC. `shared/settings.ts`: the settings document.
 - `client/ring.ts`: builds the ring as one SVG string, drawn with the SDK's `Icon`, because plugins can't import `react-native-svg`. Its `limitColor` colors both arcs and hover-card bars.
 - `client/marks.ts`: provider logos copied from Paseo's own usage-source icons, plus a Gemini-style sparkle for Google.
+- `client/glyph.tsx`: draws one account as a ring or as logo plus bars.
 - `client/footer.tsx`: footer row, hover card, click handling and fallback popover. `client/settings-screen.tsx`: the settings page.
 
 ## Not verified

@@ -101,10 +101,19 @@ export function ringSvg(input: RingInput): string {
       arcs.push(fromStart ? arc(start, start + fill, color) : arc(end - fill, end, color));
     }
   }
-  const body = arcs.join("") + markSvg(MARKS[input.mark as keyof typeof MARKS] ?? MARKS.omp, input.markColor);
+  const body = arcs.join("") + markSvg(MARKS[input.mark as keyof typeof MARKS] ?? MARKS.omp, input.markColor, MARK_BOX);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BOX} ${BOX}">${
     input.stale ? `<g opacity="0.45">${body}</g>` : body
   }</svg>`;
+}
+
+/** The provider mark alone, filling the icon: the logo above the bars in bars mode. */
+export function markIconSvg(mark: string, markColor: string | undefined): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${BOX} ${BOX}">${markSvg(
+    MARKS[mark as keyof typeof MARKS] ?? MARKS.omp,
+    markColor,
+    BOX,
+  )}</svg>`;
 }
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -119,9 +128,10 @@ function arc(from: number, to: number, color: string): string {
   return `<path d="M${point(from)}A${RADIUS} ${RADIUS} 0 ${large} 1 ${point(to)}" fill="none" stroke="${color}" stroke-width="${STROKE}" stroke-linecap="round"/>`;
 }
 
-function markSvg(mark: Mark, color: string | undefined): string {
+/** The mark scaled to a centered `box`-sized square. */
+function markSvg(mark: Mark, color: string | undefined, box: number): string {
   const [minX = 0, minY = 0, width = 24, height = 24] = mark.viewBox.split(/\s+/).map(Number);
-  const scale = MARK_BOX / Math.max(width, height);
+  const scale = box / Math.max(width, height);
   const x = CENTER - (width * scale) / 2 - minX * scale;
   const y = CENTER - (height * scale) / 2 - minY * scale;
   const paint = (text: string) => (color ? text.replaceAll("currentColor", color) : text);

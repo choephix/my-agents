@@ -25,6 +25,7 @@ import {
   type ColorKey,
   type ColorMode,
   DEFAULT_TYPE_COLORS,
+  type Display,
   HEX_COLOR,
   type RingSettings,
   type RingSize,
@@ -33,6 +34,7 @@ import {
 } from "../shared/settings";
 import { isShown, markColor, orderedAccounts, useRefresh, useRing, useRingSettings, useSnapshot } from "./data";
 import { formatPct, formatSpan } from "./format";
+import { AccountGlyph } from "./glyph";
 import { ringOrder } from "./ring";
 
 /** Logo colors offered as swatches; any other `#RRGGBB` can be typed. */
@@ -113,8 +115,23 @@ export function SettingsScreen({ theme, host }: PluginSurfaceProps) {
 
       <SettingsSection title="Display">
         <SettingsCard>
+          <SettingsSelect<Display>
+            label="Show as"
+            hint={
+              values.display === "rings"
+                ? "A ring around each logo, one arc per limit"
+                : "Each logo with one bar per limit below it"
+            }
+            value={values.display}
+            options={[
+              { label: "Rings", value: "rings" },
+              { label: "Bars", value: "bars" },
+            ]}
+            disabled={busy}
+            onValueChange={(display) => void save({ display })}
+          />
           <SettingsSelect<RingSize>
-            label="Ring size"
+            label="Size"
             value={values.ringSize}
             options={[
               { label: "Small", value: "small" },
@@ -261,7 +278,7 @@ interface AccountRowProps {
 }
 
 function AccountRow({ account, settings, theme, disabled, first, last, onPrefs, onMove }: AccountRowProps) {
-  const { icon } = useRing(account, settings, theme);
+  const { limits, icon } = useRing(account, settings, theme);
   const shown = isShown(account, settings);
   const color = markColor(account, settings);
   const hiddenLimits = settings.accounts[account.key]?.hiddenLimits ?? [];
@@ -270,7 +287,7 @@ function AccountRow({ account, settings, theme, disabled, first, last, onPrefs, 
     <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 10 }} testID={`usage-rings-account-${account.key}`}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         <View style={{ opacity: shown ? 1 : 0.4 }}>
-          <Icon icon={icon} size={34} color={theme.colors.foreground} />
+          <AccountGlyph account={account} limits={limits} icon={icon} settings={settings} theme={theme} size={34} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={{ color: theme.colors.foreground, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>

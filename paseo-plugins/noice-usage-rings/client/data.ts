@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { snapshotRpc, type UsageAccount, type UsageSnapshot } from "../shared/model";
 import { DEFAULT_SETTINGS, HEX_COLOR, ringSettings, type RingSettings } from "../shared/settings";
-import { ringOrder, ringSvg, type RingColors } from "./ring";
+import { markIconSvg, ringOrder, ringSvg, type RingColors } from "./ring";
 
 /** How often a client asks the daemon; the daemon re-runs the CLIs only per `refreshMinutes`. */
 const POLL_MS = 60_000;
@@ -72,24 +72,28 @@ export function ringColors(theme: PluginTheme): RingColors {
 }
 
 /**
- * The account's ring as an `Icon` value, rebuilt only when something it draws changes. Returns the
- * shown limits too, in ring order, for the hover card and accessibility label.
+ * The account's ring (or, in bars mode, its bare logo) as an `Icon` value, rebuilt only when
+ * something it draws changes. Returns the shown limits too, in ring order, for the bars, the hover
+ * card and the accessibility label.
  */
 export function useRing(account: UsageAccount, settings: RingSettings, theme: PluginTheme) {
-  const { colorMode, spentOverride, warnAt, dangerAt, typeColors } = settings;
+  const { display, colorMode, spentOverride, warnAt, dangerAt, typeColors } = settings;
   const { track, ok, warn, danger } = ringColors(theme);
   const hidden = settings.accounts[account.key]?.hiddenLimits;
   const color = markColor(account, settings);
   return useMemo(() => {
     const limits = ringOrder(account.limits.filter((limit) => !hidden?.includes(limit.id)));
-    const svg = ringSvg({
-      limits,
-      mark: account.mark,
-      markColor: color,
-      coloring: { colorMode, spentOverride, warnAt, dangerAt, typeColors },
-      colors: { track, ok, warn, danger },
-      stale: account.stale,
-    });
+    const svg =
+      display === "bars"
+        ? markIconSvg(account.mark, color)
+        : ringSvg({
+            limits,
+            mark: account.mark,
+            markColor: color,
+            coloring: { colorMode, spentOverride, warnAt, dangerAt, typeColors },
+            colors: { track, ok, warn, danger },
+            stale: account.stale,
+          });
     return { limits, icon: { svg } };
-  }, [account, hidden, color, colorMode, spentOverride, warnAt, dangerAt, typeColors, track, ok, warn, danger]);
+  }, [account, hidden, color, display, colorMode, spentOverride, warnAt, dangerAt, typeColors, track, ok, warn, danger]);
 }
