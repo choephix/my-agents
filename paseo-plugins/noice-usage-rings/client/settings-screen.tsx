@@ -11,14 +11,48 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { useMemo, useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
-import { SOURCE_IDS, SOURCE_LABELS, type SourceId, type UsageAccount, type UsageSnapshot } from "../shared/model";
-import type { AccountPrefs, RingSettings, RingSize } from "../shared/settings";
-import { HEX_COLOR, isShown, markColor, orderedAccounts, useRefresh, useRing, useRingSettings, useSnapshot } from "./data";
+import {
+  LIMIT_KINDS,
+  SOURCE_IDS,
+  SOURCE_LABELS,
+  type SourceId,
+  type UsageAccount,
+  type UsageSnapshot,
+} from "../shared/model";
+import {
+  type AccountPrefs,
+  COLOR_KEYS,
+  type ColorKey,
+  type ColorMode,
+  DEFAULT_TYPE_COLORS,
+  HEX_COLOR,
+  type RingSettings,
+  type RingSize,
+  type SpentOverride,
+  typeColor,
+} from "../shared/settings";
+import { isShown, markColor, orderedAccounts, useRefresh, useRing, useRingSettings, useSnapshot } from "./data";
 import { formatPct, formatSpan } from "./format";
 import { ringOrder } from "./ring";
 
 /** Logo colors offered as swatches; any other `#RRGGBB` can be typed. */
 const SWATCHES = ["#F87171", "#FB923C", "#FBBF24", "#A3E635", "#34D399", "#22D3EE", "#60A5FA", "#A78BFA", "#F472B6"];
+/** Limit-type colors offered as swatches: the default palette. */
+const TYPE_SWATCHES = LIMIT_KINDS.map((kind) => DEFAULT_TYPE_COLORS[kind]);
+/** Dried-blood shades for the spent color. */
+const SPENT_SWATCHES = ["#5C1616", "#6E1B1B", "#7F1D1D", "#912323", "#A82A2A"];
+
+const COLOR_LABELS: Record<ColorKey, string> = {
+  "5h": "5-hour / session",
+  "7d": "Weekly",
+  fable: "Fable",
+  mo: "Monthly",
+  "1d": "Daily",
+  other: "Other",
+  spent: "Spent / danger",
+};
+
+const DANGER_OPTIONS = [70, 75, 80, 85, 90, 95].map((pct) => ({ label: `${pct}%`, value: String(pct) }));
 
 const COMMANDS: Record<SourceId, string> = { omp: "omp usage --json", agy: "agy usage --json" };
 
@@ -39,6 +73,13 @@ export function SettingsScreen({ theme, host }: PluginSurfaceProps) {
     order.splice(index + delta, 0, key!);
     void save({ order });
   };
+  // Picking a key's default stores nothing, so the key follows the default palette.
+  const saveTypeColor = (key: ColorKey, color: string | undefined) => {
+    const typeColors = Object.fromEntries(Object.entries(values.typeColors).filter(([saved]) => saved !== key));
+    if (color && color !== DEFAULT_TYPE_COLORS[key]) typeColors[key] = color;
+    void save({ typeColors });
+  };
+  const byType = values.colorMode === "type";
 
   return (
     <View style={{ gap: 24 }}>
@@ -83,22 +124,78 @@ export function SettingsScreen({ theme, host }: PluginSurfaceProps) {
             disabled={busy}
             onValueChange={(ringSize) => void save({ ringSize })}
           />
-          <SettingsSelect
-            label="Amber from"
-            hint="Used share at which an arc turns amber"
-            value={String(values.warnAt)}
-            options={[40, 50, 60, 70, 75, 80].map((pct) => ({ label: `${pct}%`, value: String(pct) }))}
+          <SettingsSelect<ColorMode>
+            label="Color by"
+            hint={byType ? "Each limit type keeps its own color" : "Arcs turn amber, then red, as they fill"}
+            value={values.colorMode}
+            options={[
+              { label: "Limit type", value: "type" },
+              { label: "Usage level", value: "level" },
+            ]}
             disabled={busy}
-            onValueChange={(pct) => void save({ warnAt: Number(pct) })}
+            onValueChange={(colorMode) => void save({ colorMode })}
           />
-          <SettingsSelect
-            label="Red from"
-            hint="Used share at which an arc turns red"
-            value={String(values.dangerAt)}
-            options={[70, 75, 80, 85, 90, 95].map((pct) => ({ label: `${pct}%`, value: String(pct) }))}
-            disabled={busy}
-            onValueChange={(pct) => void save({ dangerAt: Number(pct) })}
-          />
+          {byType ? null : (
+            <SettingsSelect
+              label="Amber from"
+              hint="Used share at which an arc turns amber"
+              value={String(values.warnAt)}
+              options={[40, 50, 60, 70, 75, 80].map((pct) => ({ label: `${pct}%`, value: String(pct) }))}
+              disabled={busy}
+              onValueChange={(pct) => void save({ warnAt: Number(pct) })}
+            />
+          )}
+          {byType ? null : (
+            <SettingsSelect
+              label="Red from"
+              hint="Used share at which an arc turns red"
+              value={String(values.dangerAt)}
+              options={DANGER_OPTIONS}
+              disabled={busy}
+              onValueChange={(pct) => void save({ dangerAt: Number(pct) })}
+            />
+          )}
+          {byType ? (
+            <SettingsSelect<SpentOverride>
+              label="Spent override"
+              hint="When an arc switches to the spent color"
+              value={values.spentOverride}
+              options={[
+                { label: "At 100% (spent)", value: "full" },
+                { label: "At danger threshold", value: "danger" },
+                { label: "Off", value: "off" },
+              ]}
+              disabled={busy}
+              onValueChange={(spentOverride) => void save({ spentOverride })}
+            />
+          ) : null}
+          {byType && values.spentOverride === "danger" ? (
+            <SettingsSelect
+              label="Danger from"
+              hint="Used share at which an arc takes the spent color"
+              value={String(values.dangerAt)}
+              options={DANGER_OPTIONS}
+              disabled={busy}
+              onValueChange={(pct) => void save({ dangerAt: Number(pct) })}
+            />
+          ) : null}
+          {byType ? (
+            <View style={{ paddingHorizontal: 14, paddingVertical: 12, gap: 8 }} testID="usage-rings-type-colors">
+              {COLOR_KEYS.filter((key) => key !== "spent" || values.spentOverride !== "off").map((key) => (
+                <ColorPicker
+                  key={key}
+                  label={COLOR_LABELS[key]}
+                  labelWidth={112}
+                  color={typeColor(key, values.typeColors)}
+                  swatches={key === "spent" ? SPENT_SWATCHES : TYPE_SWATCHES}
+                  canReset={key in values.typeColors}
+                  theme={theme}
+                  disabled={busy}
+                  onPick={(next) => saveTypeColor(key, next)}
+                />
+              ))}
+            </View>
+          ) : null}
           <SettingsSwitch
             label="Show new accounts"
             hint="Accounts that appear later get a ring on their own"
@@ -199,7 +296,15 @@ function AccountRow({ account, settings, theme, disabled, first, last, onPrefs, 
       </View>
       {shown ? (
         <>
-          <ColorPicker color={color} theme={theme} disabled={disabled} onPick={(next) => onPrefs({ color: next })} />
+          <ColorPicker
+            label="Logo"
+            color={color}
+            swatches={SWATCHES}
+            defaultFill={theme.colors.foreground}
+            theme={theme}
+            disabled={disabled}
+            onPick={(next) => onPrefs({ color: next })}
+          />
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {ringOrder(account.limits).map((limit) => {
               const on = !hiddenLimits.includes(limit.id);
@@ -264,17 +369,35 @@ function IconButton({
 }
 
 function ColorPicker({
+  label,
+  labelWidth,
   color,
+  swatches,
+  defaultFill,
+  canReset,
   theme,
   disabled,
   onPick,
 }: {
+  label: string;
+  labelWidth?: number;
+  /** The selected color; undefined selects the default swatch. */
   color: string | undefined;
+  swatches: readonly string[];
+  /** Fill of a leading swatch that picks `undefined`; no such swatch when absent. */
+  defaultFill?: string;
+  /** Shows a reset button, enabled when true, that picks `undefined`. */
+  canReset?: boolean;
   theme: PluginTheme;
   disabled: boolean;
   onPick(color: string | undefined): void;
 }) {
-  const [draft, setDraft] = useState(color && !SWATCHES.includes(color) ? color : "");
+  const custom = color !== undefined && !swatches.includes(color);
+  const [draft, setDraft] = useState(custom ? color : "");
+  const pick = (value: string | undefined) => {
+    setDraft("");
+    onPick(value);
+  };
   const swatch = (value: string | undefined, fill: string) => {
     const selected = value === color;
     return (
@@ -284,7 +407,7 @@ function ColorPicker({
         accessibilityState={{ checked: selected, disabled }}
         accessibilityLabel={value ?? "Default color"}
         disabled={disabled}
-        onPress={() => onPick(value)}
+        onPress={() => pick(value)}
         style={{
           width: 22,
           height: 22,
@@ -300,9 +423,9 @@ function ColorPicker({
   };
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4 }}>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, marginRight: 4 }}>Logo</Text>
-      {swatch(undefined, theme.colors.foreground)}
-      {SWATCHES.map((value) => swatch(value, value))}
+      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12, marginRight: 4, width: labelWidth }}>{label}</Text>
+      {defaultFill === undefined ? null : swatch(undefined, defaultFill)}
+      {swatches.map((value) => swatch(value, value))}
       <TextInput
         value={draft}
         placeholder="#RRGGBB"
@@ -322,11 +445,20 @@ function ColorPicker({
           paddingHorizontal: 8,
           borderRadius: 6,
           borderWidth: 1,
-          borderColor: color && !SWATCHES.includes(color) ? theme.colors.foreground : theme.colors.border,
+          borderColor: custom ? theme.colors.foreground : theme.colors.border,
           color: theme.colors.foreground,
           fontSize: 12,
         }}
       />
+      {canReset === undefined ? null : (
+        <IconButton
+          name="RotateCcw"
+          label={`Reset ${label} to default`}
+          theme={theme}
+          disabled={disabled || !canReset}
+          onPress={() => pick(undefined)}
+        />
+      )}
     </View>
   );
 }

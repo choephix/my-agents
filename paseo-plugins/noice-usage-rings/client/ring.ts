@@ -1,4 +1,5 @@
 import type { UsageLimit } from "../shared/model";
+import { type RingSettings, typeColor } from "../shared/settings";
 import { MARKS, type Mark } from "./marks";
 
 // The ring is one SVG string drawn with the SDK's `Icon` (plugins can't import react-native-svg).
@@ -26,15 +27,23 @@ export interface RingInput {
   mark: string;
   /** `#RRGGBB`, or undefined to paint the mark in the icon's `currentColor`. */
   markColor: string | undefined;
-  warnAt: number;
-  dangerAt: number;
+  coloring: Coloring;
   colors: RingColors;
   stale: boolean;
 }
 
-export function toneColor(used: number, warnAt: number, dangerAt: number, colors: RingColors): string {
-  const pct = used * 100;
-  return pct >= dangerAt ? colors.danger : pct >= warnAt ? colors.warn : colors.ok;
+export type Coloring = Pick<RingSettings, "colorMode" | "spentOverride" | "warnAt" | "dangerAt" | "typeColors">;
+
+/** A limit's fill color, for its arc and its hover-card bar alike. */
+export function limitColor(limit: UsageLimit, coloring: Coloring, colors: RingColors): string {
+  const pct = (limit.usedFraction ?? 0) * 100;
+  if (coloring.colorMode === "level") {
+    return pct >= coloring.dangerAt ? colors.danger : pct >= coloring.warnAt ? colors.warn : colors.ok;
+  }
+  // "full" matches the 100% the hover card prints, so 99.6% counts as spent.
+  const spent =
+    coloring.spentOverride === "full" ? Math.round(pct) >= 100 : coloring.spentOverride === "danger" && pct >= coloring.dangerAt;
+  return typeColor(spent ? "spent" : (limit.kind ?? "other"), coloring.typeColors);
 }
 
 /**
@@ -85,7 +94,7 @@ export function ringSvg(input: RingInput): string {
       const level = Math.abs(Math.cos(rad(start)) - Math.cos(rad(end))) < 1e-6;
       // Screen y grows with -cos, so the lower end has the smaller cos; level ends start on the left.
       const fromStart = level ? Math.sin(rad(start)) < Math.sin(rad(end)) : Math.cos(rad(start)) < Math.cos(rad(end));
-      const color = toneColor(limit.usedFraction, input.warnAt, input.dangerAt, colors);
+      const color = limitColor(limit, input.coloring, colors);
       arcs.push(fromStart ? arc(start, start + fill, color) : arc(end - fill, end, color));
     }
   }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { UsageAccount, UsageLimit } from "../shared/model";
-import { durationOf, runJson, shortWindow } from "./util";
+import { durationOf, limitKind, runJson, shortWindow } from "./util";
 
 // `agy usage --json` (Antigravity CLI): command.data.groups[].buckets[] with remaining_fraction and
 // an ISO reset_time, which is absent while a bucket is untouched. The output names no account, so
@@ -41,7 +41,9 @@ export async function readAgy(): Promise<UsageAccount[]> {
           id: bucket.id,
           label: shortWindow(window),
           name: bucket.name ?? window,
+          // Its model groups are not tiers: they color by window.
           ...(group.name ? { group: shortGroup(group.name) } : {}),
+          kind: limitKind(window),
           usedFraction:
             typeof remaining === "number" && Number.isFinite(remaining) ? Math.min(1, Math.max(0, 1 - remaining)) : null,
           ...(Number.isFinite(reset) ? { resetsAt: reset } : {}),

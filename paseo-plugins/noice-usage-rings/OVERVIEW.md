@@ -18,13 +18,26 @@ Installed from `~/workspace/my-agents/paseo-plugins/noice-usage-rings`. Refresh 
 - **Four limits** make four diagonal arcs, two per side, all filling bottom-up. Antigravity puts its Gemini limits on the left and its Claude & GPT limits on the right, with 5h at the bottom of each side.
 - **More limits** follow the same rule: the first half climbs the left side and the second half climbs the right side, mirrored. An odd one out goes on top.
 - **Order of limits:** grouped by model family or tier as the source lists them, with the shorter window first in each group.
-- **Arc color** by share used: green, then amber from 60%, then red from 85%. Both thresholds are settings.
+- **Arc color** follows **Color by** in Settings:
+  - **Limit type** (default): each kind of limit keeps one color, however full it is. Defaults:
+
+    | Kind | Matches | Color |
+    |---|---|---|
+    | 5-hour / session | `5h` windows | `#5BC4D6` |
+    | Weekly | `7d`, `1w`, `weekly` | `#6D9CF2` |
+    | Fable | Claude's Fable tier, ahead of its weekly window | `#B98AE8` |
+    | Monthly | `monthly`, `mo` | `#63C293` |
+    | Daily | `1d`, `daily` | `#D9A760` |
+    | Other | any other window | `#8C96A6` |
+
+    A spent arc turns dried-blood `#7F1D1D`. **Spent override** decides when: at 100% (default; the share the hover card rounds to 100%), from the danger threshold, or never.
+  - **Usage level**: green, then amber from 60%, then red from 85%. Both thresholds are settings.
 - **A limit with no number** from its source shows only its empty track, never 0%.
 - **Stale rings** draw at 45% opacity. This happens when a source's latest read failed and its numbers are from an earlier read.
 
 ## Hover card and click
 
-- **Hover:** provider, plan, email, then one bar per shown limit with its % and its reset time. A limit with no reset time yet reads "not started". The last line says how old the numbers are, or that they are stale and why.
+- **Hover:** provider, plan, email, then one bar per shown limit with its % and its reset time. Bars take their arc's color. A limit with no reset time yet reads "not started". The last line says how old the numbers are, or that they are stale and why.
 - **Click:** presses Paseo's own Usage entry (the footer icon, else the Usage row), which opens the Usage window. Plugins have no API for that window, so this works only where that entry is in the page: web and desktop, including phone-width web, where the entry is in the **More** sheet.
 - **When no entry is found** (native apps, or Usage hidden in the footer's overflow menu): the click opens a popover with every shown account's details instead, plus **Refresh** and **Settings** buttons.
 
@@ -38,7 +51,12 @@ Stored per host, so the web, desktop and phone apps share them.
   - ↑ ↓ buttons to reorder;
   - **logo color**: the default text color, one of 9 swatches, or any `#RRGGBB`, so accounts of one provider are told apart by color;
   - one chip per limit, which turns that limit's arc on or off.
-- **Display:** ring size (22 / 26 / 30 px), the amber and red thresholds, and **Show new accounts**. That switch decides whether accounts that appear later get a ring by themselves.
+- **Display:**
+  - ring size (22 / 26 / 30 px);
+  - **Color by**: Limit type or Usage level;
+  - with Usage level: the amber and red thresholds;
+  - with Limit type: **Spent override** (At 100% (spent), At danger threshold, Off), **Danger from** when the override uses the threshold, and one color row per kind plus the spent color (hidden while the override is off). Each row has swatches, any `#RRGGBB`, and a reset to the default;
+  - **Show new accounts**: whether accounts that appear later get a ring by themselves.
 - **Sources:** turn each source on or off. Each shows how many accounts it found, when it was last checked, and its error, if any. There is also how often to ask the sources (1–30 min, default 5) and **Refresh now**.
 
 ## Where the numbers come from
@@ -66,10 +84,10 @@ Both commands must be on the daemon's `PATH`. The Paseo unit's `PATH` includes `
 
 ## Files
 
-- `server/omp.ts`, `server/agy.ts`: turn each command's JSON into accounts and limits.
+- `server/omp.ts`, `server/agy.ts`: turn each command's JSON into accounts and limits. `server/util.ts` sorts each limit into a kind.
 - `server/service.ts`: per-source cache, refresh and stale handling.
 - `shared/model.ts`: snapshot shape and the `usage-rings.snapshot` RPC. `shared/settings.ts`: the settings document.
-- `client/ring.ts`: builds the ring as one SVG string, drawn with the SDK's `Icon`, because plugins can't import `react-native-svg`.
+- `client/ring.ts`: builds the ring as one SVG string, drawn with the SDK's `Icon`, because plugins can't import `react-native-svg`. Its `limitColor` colors both arcs and hover-card bars.
 - `client/marks.ts`: provider logos copied from Paseo's own usage-source icons, plus a Gemini-style sparkle for Google.
 - `client/footer.tsx`: footer row, hover card, click handling and fallback popover. `client/settings-screen.tsx`: the settings page.
 

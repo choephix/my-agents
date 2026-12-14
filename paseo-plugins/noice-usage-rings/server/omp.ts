@@ -1,5 +1,5 @@
 import type { UsageAccount, UsageLimit } from "../shared/model";
-import { durationOf, runJson, shortWindow, titleCase } from "./util";
+import { durationOf, limitKind, runJson, shortWindow, titleCase } from "./util";
 
 // `omp usage --json` (OMP 19.5): { reports: [{ provider, fetchedAt, limits, metadata }] }, one
 // report per account. Only the fields read below are relied on; anything missing degrades to
@@ -64,6 +64,7 @@ function toAccount(report: OmpReport, index: number): UsageAccount | null {
         label: shortWindow(window),
         name: limit.label ?? window,
         ...(group ? { group } : {}),
+        kind: limitKind(window, tier ?? (limit.id.toLowerCase().includes(":fable") ? "fable" : undefined)),
         usedFraction: usedFraction(limit),
         ...(typeof limit.window?.resetsAt === "number" ? { resetsAt: limit.window.resetsAt } : {}),
         ...durationOf(window, limit.window?.durationMs),

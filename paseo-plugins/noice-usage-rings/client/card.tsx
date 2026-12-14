@@ -5,7 +5,7 @@ import type { UsageAccount, UsageLimit } from "../shared/model";
 import type { RingSettings } from "../shared/settings";
 import { ringColors } from "./data";
 import { formatPct, formatSpan } from "./format";
-import { toneColor } from "./ring";
+import { limitColor } from "./ring";
 
 interface AccountDetailsProps {
   account: UsageAccount;
@@ -51,7 +51,7 @@ export function AccountDetails({ account, limits, settings, theme, error }: Acco
                         width: `${Math.round(limit.usedFraction * 100)}%`,
                         height: 4,
                         borderRadius: 2,
-                        backgroundColor: toneColor(limit.usedFraction, settings.warnAt, settings.dangerAt, colors),
+                        backgroundColor: limitColor(limit, settings, colors),
                       }}
                     />
                   ) : null}

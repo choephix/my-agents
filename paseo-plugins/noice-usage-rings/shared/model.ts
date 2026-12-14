@@ -9,6 +9,10 @@ export const SOURCE_LABELS: Record<SourceId, string> = {
   agy: "Antigravity CLI",
 };
 
+/** What a limit is, for coloring its arc: its window, or a tier that needs its own color. */
+export const LIMIT_KINDS = ["5h", "7d", "fable", "mo", "1d", "other"] as const;
+export type LimitKind = (typeof LIMIT_KINDS)[number];
+
 const limitSchema = z.object({
   /** Stable within its account. */
   id: z.string(),
@@ -18,6 +22,8 @@ const limitSchema = z.object({
   name: z.string(),
   /** Model family or tier the limit belongs to, when an account has several. */
   group: z.string().optional(),
+  /** Optional so a snapshot cached before `kind` existed still parses; read as "other". */
+  kind: z.enum(LIMIT_KINDS).optional(),
   /** 0–1, or null when the source did not report a usable number. */
   usedFraction: z.number().nullable(),
   /** Epoch ms. Absent when the source reports no reset (an untouched window). */

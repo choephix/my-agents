@@ -3,7 +3,7 @@ import { useRpc, useSettings } from "@getpaseo/plugin/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { snapshotRpc, type UsageAccount, type UsageSnapshot } from "../shared/model";
-import { DEFAULT_SETTINGS, ringSettings, type RingSettings } from "../shared/settings";
+import { DEFAULT_SETTINGS, HEX_COLOR, ringSettings, type RingSettings } from "../shared/settings";
 import { ringOrder, ringSvg, type RingColors } from "./ring";
 
 /** How often a client asks the daemon; the daemon re-runs the CLIs only per `refreshMinutes`. */
@@ -57,8 +57,6 @@ export function isShown(account: UsageAccount, settings: RingSettings): boolean 
   return !(settings.accounts[account.key]?.hidden ?? !settings.showNewAccounts);
 }
 
-export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
-
 export function markColor(account: UsageAccount, settings: RingSettings): string | undefined {
   const color = settings.accounts[account.key]?.color;
   return color && HEX_COLOR.test(color) ? color : undefined;
@@ -78,7 +76,7 @@ export function ringColors(theme: PluginTheme): RingColors {
  * shown limits too, in ring order, for the hover card and accessibility label.
  */
 export function useRing(account: UsageAccount, settings: RingSettings, theme: PluginTheme) {
-  const { warnAt, dangerAt } = settings;
+  const { colorMode, spentOverride, warnAt, dangerAt, typeColors } = settings;
   const { track, ok, warn, danger } = ringColors(theme);
   const hidden = settings.accounts[account.key]?.hiddenLimits;
   const color = markColor(account, settings);
@@ -88,11 +86,10 @@ export function useRing(account: UsageAccount, settings: RingSettings, theme: Pl
       limits,
       mark: account.mark,
       markColor: color,
-      warnAt,
-      dangerAt,
+      coloring: { colorMode, spentOverride, warnAt, dangerAt, typeColors },
       colors: { track, ok, warn, danger },
       stale: account.stale,
     });
     return { limits, icon: { svg } };
-  }, [account, hidden, color, warnAt, dangerAt, track, ok, warn, danger]);
+  }, [account, hidden, color, colorMode, spentOverride, warnAt, dangerAt, typeColors, track, ok, warn, danger]);
 }

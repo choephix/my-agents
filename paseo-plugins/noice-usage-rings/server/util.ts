@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import type { LimitKind } from "../shared/model";
 
 const execFileAsync = promisify(execFile);
 
@@ -22,18 +23,26 @@ export async function runJson(command: string, args: string[], timeoutMs: number
   }
 }
 
-const WINDOWS: Record<string, { label: string; ms?: number }> = {
-  "5h": { label: "5h", ms: 5 * 3_600_000 },
-  "1d": { label: "1d", ms: 86_400_000 },
-  daily: { label: "1d", ms: 86_400_000 },
-  "7d": { label: "7d", ms: 7 * 86_400_000 },
-  "1w": { label: "7d", ms: 7 * 86_400_000 },
-  weekly: { label: "7d", ms: 7 * 86_400_000 },
-  monthly: { label: "mo", ms: 30 * 86_400_000 },
+/** Known windows. `kind` doubles as the short label drawn in the hover card. */
+const WINDOWS: Record<string, { kind: LimitKind; ms?: number }> = {
+  "5h": { kind: "5h", ms: 5 * 3_600_000 },
+  "1d": { kind: "1d", ms: 86_400_000 },
+  daily: { kind: "1d", ms: 86_400_000 },
+  "7d": { kind: "7d", ms: 7 * 86_400_000 },
+  "1w": { kind: "7d", ms: 7 * 86_400_000 },
+  weekly: { kind: "7d", ms: 7 * 86_400_000 },
+  mo: { kind: "mo", ms: 30 * 86_400_000 },
+  monthly: { kind: "mo", ms: 30 * 86_400_000 },
 };
 
 export function shortWindow(window: string): string {
-  return WINDOWS[window]?.label ?? window;
+  return WINDOWS[window]?.kind ?? window;
+}
+
+/** The Fable tier gets its own kind ahead of its window; otherwise the window decides. */
+export function limitKind(window: string, tier?: string): LimitKind {
+  if (tier?.toLowerCase() === "fable") return "fable";
+  return WINDOWS[window.toLowerCase()]?.kind ?? "other";
 }
 
 export function durationOf(window: string, reported?: number): { durationMs?: number } {

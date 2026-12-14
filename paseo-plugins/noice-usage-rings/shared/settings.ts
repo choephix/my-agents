@@ -1,5 +1,29 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { LIMIT_KINDS } from "./model";
+
+export const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/** Keys of `typeColors`: one per limit kind, plus the spent override's color. */
+export const COLOR_KEYS = [...LIMIT_KINDS, "spent"] as const;
+export type ColorKey = (typeof COLOR_KEYS)[number];
+
+/** The "Paseo Muted" palette. */
+export const DEFAULT_TYPE_COLORS: Record<ColorKey, string> = {
+  "5h": "#5BC4D6",
+  "7d": "#6D9CF2",
+  fable: "#B98AE8",
+  mo: "#63C293",
+  "1d": "#D9A760",
+  other: "#8C96A6",
+  spent: "#7F1D1D",
+};
+
+/** A saved `#RRGGBB` override for `key`, else its default. */
+export function typeColor(key: ColorKey, overrides: Readonly<Record<string, string>>): string {
+  const color = overrides[key];
+  return color && HEX_COLOR.test(color) ? color : DEFAULT_TYPE_COLORS[key];
+}
 
 const accountPrefs = z.object({
   /** Unset means "follow showNewAccounts". */
@@ -25,7 +49,13 @@ export const ringSettings = defineSettings({
       .default({ omp: true, agy: true }),
     /** How old a source's answer may get before the daemon asks it again. */
     refreshMinutes: z.number().int().min(1).max(60).default(5),
-    /** Used % at which an arc turns amber, then red. */
+    /** Arc color: by limit type, or by used share (green, amber from `warnAt`, red from `dangerAt`). */
+    colorMode: z.enum(["type", "level"]).default("type"),
+    /** In type mode, when an arc takes the spent color: at 100%, from `dangerAt`, or never. */
+    spentOverride: z.enum(["full", "danger", "off"]).default("full"),
+    /** `#RRGGBB` per color key, over `DEFAULT_TYPE_COLORS`. */
+    typeColors: z.record(z.string(), z.string()).default({}),
+    /** Used % at which an arc turns amber, then red, in level mode; `dangerAt` also serves the spent override. */
     warnAt: z.number().int().min(1).max(100).default(60),
     dangerAt: z.number().int().min(1).max(100).default(85),
     ringSize: z.enum(["small", "medium", "large"]).default("medium"),
@@ -38,5 +68,7 @@ export const ringSettings = defineSettings({
 });
 
 export type RingSettings = z.infer<typeof ringSettings.schema>;
+export type ColorMode = RingSettings["colorMode"];
+export type SpentOverride = RingSettings["spentOverride"];
 
 export const DEFAULT_SETTINGS: RingSettings = ringSettings.schema.parse({});
