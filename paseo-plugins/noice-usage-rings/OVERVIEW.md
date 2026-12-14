@@ -13,11 +13,11 @@ Installed from `~/workspace/my-agents/paseo-plugins/noice-usage-rings`. Refresh 
 
 - Each account's limits split the circle into equal arcs, with a small gap between arcs and a gap at the bottom.
 - **One limit** makes a gauge open at the bottom, filling clockwise.
-- **Two limits** are the left and right sides, both filling bottom-up. Claude shows 5h on the left and 7d on the right.
+- **Two limits** are the left and right sides, both filling bottom-up. Claude shows 7d on the left and 5h or Fable on the right.
 - **Three limits** are left, top and right. The top arc fills from left to right.
 - **Four limits** make four diagonal arcs, two per side, all filling bottom-up. Antigravity puts its Gemini limits on the left and its Claude & GPT limits on the right, with 5h at the bottom of each side.
 - **More limits** follow the same rule: the first half climbs the left side and the second half climbs the right side, mirrored. An odd one out goes on top.
-- **Order of limits:** grouped by model family or tier as the source lists them, with the shorter window first in each group.
+- **Order of limits:** the plain weekly limit (one with no model family or tier) comes first, so it always sits on the left. The rest are grouped by model family or tier as the source lists them, with the shorter window first in each group.
 - **Arc color** follows **Color by** in Settings:
   - **Limit type** (default): each kind of limit keeps one color, however full it is. Defaults:
 

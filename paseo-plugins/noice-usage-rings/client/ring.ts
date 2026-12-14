@@ -47,14 +47,17 @@ export function limitColor(limit: UsageLimit, coloring: Coloring, colors: RingCo
 }
 
 /**
- * Orders an account's limits for display: by group (first appearance), then shortest window first.
- * The hover card reads in this order too.
+ * Orders an account's limits for display: the plain weekly limit (no group) first, so it always
+ * takes the same side; then by group (first appearance), then shortest window first. The hover
+ * card reads in this order too.
  */
 export function ringOrder(limits: readonly UsageLimit[]): UsageLimit[] {
   const groups: (string | undefined)[] = [];
   for (const limit of limits) if (!groups.includes(limit.group)) groups.push(limit.group);
+  const weeklyFirst = (limit: UsageLimit) => (limit.kind === "7d" && limit.group === undefined ? 0 : 1);
   return [...limits].sort(
     (a, b) =>
+      weeklyFirst(a) - weeklyFirst(b) ||
       groups.indexOf(a.group) - groups.indexOf(b.group) ||
       (a.durationMs ?? Number.MAX_SAFE_INTEGER) - (b.durationMs ?? Number.MAX_SAFE_INTEGER),
   );
