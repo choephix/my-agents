@@ -27,15 +27,15 @@ bot's system prompt (built on Paseo 0.14.0, plugin only). UI per the mock, varia
 - **Hub**: an agent of the plugin's provider `bots` in that workspace. It runs no model: a message
   becomes a thread, the hub's own turn ends at once, and the thread shows as a plugin row.
   The hub's model, thinking and mode pickers list the bot's provider's
-  (`listProviderModels(<provider>)`); the pick is committed per hub and copied onto each new
-  thread. Default: Claude Opus 5.5 (`anthropic/claude-opus-5-5`) at high thinking; the provider's
-  default if the catalog lacks it.
+  (`listProviderModels(<provider>)` with the bot's folder); the pick is committed per hub and copied
+  onto each new thread. Default: the provider catalogue's selectable default model and its default
+  thinking option; if the catalogue has no default, the first selectable model.
 - **Skills**: the hub's `/` menu lists the skills OMP offers in the bot's folder (`skill:<name>`),
   only those: OMP's other commands act on a running session, and every hub message starts a new
   thread. When a hub session opens, Bots asks Paseo for the commands of a draft agent of the bot's
   provider, folder and the hub's model (`listCommands` with `draftConfig` and an agent id Paseo
   doesn't know: a short OMP process, no model call, ~1 s), keeps the `skill` ones and sends them as
-  `session.commands`; hubs that share provider and folder share one listing while it runs. The list
+  `session.commands`; hubs that share provider, folder and model share one listing while it runs. The list
   arrives ~1 s after the hub opens; a `/` typed before that lists nothing until the app asks again
   (Paseo keeps an agent's command list for 60 s). A new skill, or a changed provider or folder,
   shows after the hub reopens (plugin reload, daemon restart). Paseo turns a message that starts

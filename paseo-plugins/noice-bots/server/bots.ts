@@ -26,10 +26,6 @@ const IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg
 const extensionOf = (mimeType: string) => mimeType.split("/")[1]?.replace("jpeg", "jpg").replace(/[^a-z0-9].*$/, "") || "bin";
 /** Characters of the first answer kept on the hub's row. */
 const ANSWER_LIMIT = 1500;
-/** Bots start on this; the hub's model and thinking pickers change it. */
-export const DEFAULT_MODEL = "anthropic/claude-opus-5-5";
-export const DEFAULT_THINKING = "high";
-
 /** Threads, their bots and the hub chats that show them. */
 export class Bots {
   readonly store = new Store();
@@ -97,12 +93,11 @@ export class Bots {
     this.store.bots.push(bot);
     await this.store.saveBots();
     try {
-      // Its session opens while it is created, and asks for its bot. The model is explicit: otherwise
-      // Paseo picks one (an `omp-nilo` hub got Fable 5 at low).
+      // The hub resolves its model and thinking level from the provider catalogue when it opens.
       await client.createAgent({
         agentId: bot.hubAgentId,
         workspaceId: bot.workspaceId,
-        config: { provider: PROVIDER_ID, cwd: bot.cwd, title: bot.name, providerOptions: { botId: bot.id }, model: DEFAULT_MODEL, thinkingOptionId: DEFAULT_THINKING },
+        config: { provider: PROVIDER_ID, cwd: bot.cwd, title: bot.name, providerOptions: { botId: bot.id } },
         labels: { [ROLE_LABEL]: "hub", [HUB_LABEL]: bot.id, [EMOJI_LABEL]: bot.emoji, [COUNTS_LABEL]: "0,0" },
       });
     } catch (error) {

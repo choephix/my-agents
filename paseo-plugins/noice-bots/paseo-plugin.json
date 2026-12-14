@@ -1,5 +1,5 @@
 {
   "id": "noice-bots",
   "name": "Bots",
-  "requirements": { "paseo": ">=0.18.0" }
+  "requirements": { "paseo": ">=0.21.1" }
 }

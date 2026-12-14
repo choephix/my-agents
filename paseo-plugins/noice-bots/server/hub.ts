@@ -1,22 +1,30 @@
 import {
   negotiateProviderCapabilities, type ProviderCatalog, type ProviderCommand, type ProviderConfigState, type ProviderEvent, type ProviderInput, type ProviderRegistration,
 } from "@getpaseo/plugin/server/provider";
-import { DEFAULT_MODEL, DEFAULT_THINKING, type Bots } from "./bots";
+import { type Bots } from "./bots";
 import { daemon } from "./daemon";
 
 const CAPABILITIES = ["prompt.message", "prompt.command", "prompt.image", "session.configure", "session.persistence", "timeline.plugin"] as const;
 
-/** The models, thinking levels and modes of the OMP provider a bot's threads run on. */
-async function ompCatalog(provider: string): Promise<ProviderCatalog> {
+/** The model catalogue is workspace-scoped: provider overrides and defaults can differ by bot folder. */
+async function ompCatalog(provider: string, cwd?: string): Promise<ProviderCatalog> {
   const client = await daemon();
-  const [{ models = [] }, { modes = [] }] = await Promise.all([client.listProviderModels(provider), client.listProviderModes(provider)]);
+  const options = cwd ? { cwd } : undefined;
+  const [{ models = [] }, { modes = [] }] = await Promise.all([
+    client.listProviderModels(provider, options),
+    client.listProviderModes(provider, options),
+  ]);
+  const selectable = models.filter(model => model.isSelectable !== false);
+  const defaultModel = selectable.find(model => model.isDefault) ?? selectable[0];
   return {
-    models: models.map(({ id, label, description, isDefault, thinkingOptions, defaultThinkingOptionId }) => ({
-      id, label, description, isDefault, defaultThinkingOptionId,
+    models: selectable.map(({ provider: _provider, id, aliases, isSelectable, label, description, isDefault, contextWindowMaxTokens, thinkingOptions, defaultThinkingOptionId }) => ({
+      id, aliases, isSelectable, label, description, isDefault, contextWindowMaxTokens, defaultThinkingOptionId,
       thinkingOptions: thinkingOptions?.map(({ id, label, description, isDefault }) => ({ id, label, description, isDefault })),
     })),
-    modes: modes.map(({ id, label, description, icon, colorTier }) => ({ id, label, description, icon, colorTier })),
-    defaultModel: models.find(model => model.isDefault)?.id,
+    modes: modes.map(({ id, label, description, icon, colorTier, isUnattended }) => ({ id, label, description, icon, colorTier, isUnattended })),
+    defaultModel: defaultModel?.id,
+    defaultThinkingOption: defaultModel?.defaultThinkingOptionId
+      ?? defaultModel?.thinkingOptions?.find(option => option.isDefault)?.id,
   };
 }
 
@@ -25,7 +33,7 @@ async function ompSkills(provider: string, cwd: string, model: string): Promise<
   // An agent id Paseo doesn't know makes it list a draft's commands (a short OMP process, no model call).
   const { commands, error } = await (await daemon()).listCommands({ agentId: "noice-bots-skills", draftConfig: { provider, cwd, model } });
   if (error) throw new Error(error);
-  return commands.flatMap(({ name, description, argumentHint, kind }) => (kind === "skill" ? [{ name, description, argumentHint }] : []));
+  return commands.flatMap(({ name, description, argumentHint, kind }) => (kind === "skill" ? [{ name, description, argumentHint, kind: "skill" }] : []));
 }
 
 /**
@@ -44,16 +52,17 @@ export function hubProvider(bots: Bots): ProviderRegistration {
       const sessions = new Set<string>();
       const emit = (event: ProviderEvent) => { for (const listener of listeners) listener(event); };
       const catalogs = new Map<string, Promise<ProviderCatalog>>();
-      const loadCatalog = (provider: string) => {
-        const catalog = catalogs.get(provider) ?? ompCatalog(provider);
-        catalogs.set(provider, catalog);
-        catalog.catch(() => catalogs.delete(provider));
+      const loadCatalog = (provider: string, cwd?: string) => {
+        const key = `${provider}\n${cwd ?? ""}`;
+        const catalog = catalogs.get(key) ?? ompCatalog(provider, cwd);
+        catalogs.set(key, catalog);
+        catalog.catch(() => catalogs.delete(key));
         return catalog;
       };
-      /** One listing per provider and folder at a time: bots that share both, opening together, share it. */
+      /** One listing per provider, folder and model at a time: skills can be model-specific. */
       const skillLists = new Map<string, Promise<ProviderCommand[]>>();
       const loadSkills = (provider: string, cwd: string, model: string) => {
-        const key = `${provider}\n${cwd}`;
+        const key = `${provider}\n${cwd}\n${model}`;
         let list = skillLists.get(key);
         if (!list) {
           list = ompSkills(provider, cwd, model);
@@ -65,11 +74,14 @@ export function hubProvider(bots: Bots): ProviderRegistration {
       /** Commits what new threads will use: the picked model, else Opus 5.5 at high (else OMP's default and its default thinking level). */
       const configState = async (sessionId: string): Promise<ProviderConfigState> => {
         const hub = bots.hub(sessionId)!;
-        const { models, modes } = await loadCatalog(bots.providerOf(hub.botId));
-        const picked = models.find(entry => entry.id === hub.config.model);
-        const model = picked ?? models.find(entry => entry.id === DEFAULT_MODEL) ?? models.find(entry => entry.isDefault) ?? models[0];
-        const preferred = picked ? hub.config.thinkingOption : DEFAULT_THINKING;
-        const thinking = model?.thinkingOptions?.some(option => option.id === preferred) ? preferred : model?.defaultThinkingOptionId;
+        const bot = bots.store.bot(hub.botId);
+        const { models, modes } = await loadCatalog(bots.providerOf(hub.botId), bot?.cwd);
+        const picked = models.find(entry => entry.id === hub.config.model && entry.isSelectable !== false);
+        const model = picked ?? models.find(entry => entry.isDefault && entry.isSelectable !== false) ?? models.find(entry => entry.isSelectable !== false) ?? models[0];
+        const preferred = picked ? hub.config.thinkingOption : undefined;
+        const thinking = model?.thinkingOptions?.some(option => option.id === preferred)
+          ? preferred
+          : model?.defaultThinkingOptionId ?? model?.thinkingOptions?.find(option => option.isDefault)?.id;
         hub.config = { ...hub.config, model: model?.id, thinkingOption: thinking };
         return { model: model?.id, mode: hub.config.mode, thinkingOption: thinking, models, modes, thinkingOptions: [], settings: [] };
       };
