@@ -2,10 +2,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { PaseoApi } from "@getpaseo/client";
 import { defineAgentTool, type PluginServerContext } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { createSide, createTangent, moveTab, preferences } from "./shared/preferences";
+import { createSide, createTangent, imagesLabel, moveTab, preferences } from "./shared/preferences";
 import { childTitle, launchChild } from "./server/launch";
 import { moveTab as move } from "./server/move";
-import { daemonPort, rowTask, TangentWatcher, TANGENT_LABEL, TANGENT_PARENT_LABEL, TANGENT_STARTED_LABEL, TANGENT_TASK_LABEL } from "./server/tangents";
+import { daemonPort, rowTask, TangentWatcher, TANGENT_IMAGES_LABEL, TANGENT_LABEL, TANGENT_PARENT_LABEL, TANGENT_STARTED_LABEL, TANGENT_TASK_LABEL } from "./server/tangents";
 
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(preferences);
@@ -33,10 +33,13 @@ export default function contribute(server: PluginServerContext) {
   const port = daemonPort(() => api);
   const tangents = new TangentWatcher(port);
   const report = (what: string) => (error: unknown) => console.error(`noice-side-agent: ${what} failed.`, error);
-  server.handle(createTangent, async ({ parentId, task }, { paseo }) => {
+  server.handle(createTangent, async ({ parentId, task, images }, { paseo }) => {
     use(paseo);
     const startedAt = Date.now();
     const shownTask = rowTask(task);
+    const imageCount = images.length;
+    // Images alone: they are the task.
+    const brief = task || (imageCount === 1 ? "See the attached image." : `See the attached ${imageCount} images.`);
     const child = await launchChild(paseo, parentId, parent => {
       // Full memory where it exists (OMP); Paseo's fork context everywhere else.
       const mode = parent.provider === "omp" ? "full" : "fork";
@@ -44,14 +47,18 @@ export default function contribute(server: PluginServerContext) {
       const handBack = "When you are done, call report_to_parent once: a one-line summary, the full answer in Markdown (complete on its own), and the files you created or changed. That is what the parent chat receives. While you work, tangent_progress with a few words on what you are doing shows in the parent chat. Without the report_to_parent tool, your final reply is handed back instead.";
       return {
         mode,
-        title: childTitle("Tangent", task),
-        forkPrompt: `${who} The attached chat history belongs to the parent; earlier tasks are not yours. Your only job is the task below. ${handBack}\n\nTask:\n${task}`,
+        title: childTitle("Tangent", task || imagesLabel(imageCount)),
+        forkPrompt: `${who} The attached chat history belongs to the parent; earlier tasks are not yours. Your only job is the task below. ${handBack}\n\nTask:\n${brief}`,
         fullNote: `${who} The conversation above belongs to the parent; earlier tasks are not yours. Your only job is the task in the next message. ${handBack}`,
-        task,
-        labels: { "side-agent.mode": mode, [TANGENT_LABEL]: "pending", [TANGENT_PARENT_LABEL]: parent.id, [TANGENT_STARTED_LABEL]: String(startedAt), [TANGENT_TASK_LABEL]: shownTask },
+        task: brief,
+        images,
+        labels: {
+          "side-agent.mode": mode, [TANGENT_LABEL]: "pending", [TANGENT_PARENT_LABEL]: parent.id, [TANGENT_STARTED_LABEL]: String(startedAt),
+          ...(shownTask ? { [TANGENT_TASK_LABEL]: shownTask } : {}), ...(imageCount ? { [TANGENT_IMAGES_LABEL]: String(imageCount) } : {}),
+        },
       };
     });
-    void tangents.watch(child.agentId, { parentId: child.parent.id, title: child.title, task: shownTask, startedAt }).catch(report(`tangent report for ${child.agentId}`));
+    void tangents.watch(child.agentId, { parentId: child.parent.id, title: child.title, task: shownTask, imageCount, startedAt }).catch(report(`tangent report for ${child.agentId}`));
     return { agentId: child.agentId, mode: child.mode, title: child.title };
   });
 

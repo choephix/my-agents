@@ -19,6 +19,8 @@ export const TANGENT_STARTED_LABEL = "side-agent.tangent-started";
 export const TANGENT_ROW_LABEL = "side-agent.tangent-row";
 /** Your words, for the row's bubble after a plugin reload. */
 export const TANGENT_TASK_LABEL = "side-agent.tangent-task";
+/** How many images went with your words; absent for none. */
+export const TANGENT_IMAGES_LABEL = "side-agent.tangent-images";
 
 export interface AgentFacts {
   id: string;
@@ -47,7 +49,10 @@ export interface TangentPort {
 }
 
 /** `note`: its latest `tangent_progress`; it replaces the tool-call peek. `task`: unset for tangents from before the task label. */
-interface Watched { parentId: string; title: string; task?: string; startedAt: number; note?: string }
+interface Watched { parentId: string; title: string; task?: string; imageCount?: number; startedAt: number; note?: string }
+
+/** What the row shows of your words. */
+const sent = ({ task, imageCount }: Watched) => ({ ...(task ? { task } : {}), ...(imageCount ? { imageCount } : {}) });
 
 /** Remembers turn ends of unwatched agents (a fast child can end before `watch` runs) and recent settles. */
 const RECENT_LIMIT = 32;
@@ -95,7 +100,7 @@ export class TangentWatcher {
     if (!ids || !this.#watched.has(childId)) return;
     let step = "";
     const show = () => this.port.writeRow(tangent.parentId, childId, {
-      status: "running", title: tangent.title, ...(tangent.task ? { task: tangent.task } : {}), startedAt: tangent.startedAt, step: tangent.note || step, ...ids,
+      status: "running", title: tangent.title, ...sent(tangent), startedAt: tangent.startedAt, step: tangent.note || step, ...ids,
     });
     if (row === "write") {
       const written = show();
@@ -164,7 +169,8 @@ export class TangentWatcher {
       const parentId = child.labels[TANGENT_PARENT_LABEL];
       if (!parentId) { await this.port.markReported(child.id); continue; }
       const task = child.labels[TANGENT_TASK_LABEL];
-      const tangent = { parentId, title: child.title ?? "Untitled tangent", ...(task ? { task } : {}), startedAt: Number(child.labels[TANGENT_STARTED_LABEL]) || this.now() };
+      const imageCount = Number(child.labels[TANGENT_IMAGES_LABEL]) || 0;
+      const tangent = { parentId, title: child.title ?? "Untitled tangent", ...(task ? { task } : {}), ...(imageCount ? { imageCount } : {}), startedAt: Number(child.labels[TANGENT_STARTED_LABEL]) || this.now() };
       if (!child.archived && (child.status === "running" || child.status === "initializing")) {
         // The running row survives a plugin reload, not a daemon restart (new epoch).
         const epoch = child.labels[TANGENT_ROW_LABEL];
@@ -207,7 +213,7 @@ export class TangentWatcher {
     const row = parseTangentReports(report)?.[0];
     if (row && rowEpoch && rowEpoch === await this.port.timelineEpoch(parent.id).catch(() => undefined)) {
       const { status, title, took, agentId, serverId } = row;
-      await this.port.writeRow(parent.id, childId, { status, title, ...(tangent.task ? { task: tangent.task } : {}), took, agentId, serverId })
+      await this.port.writeRow(parent.id, childId, { status, title, ...sent(tangent), took, agentId, serverId })
         .catch(error => console.error(`noice-side-agent: tangent ${childId} row update failed.`, error));
     }
     const delivery = chooseDelivery(parent.provider, parent.status);

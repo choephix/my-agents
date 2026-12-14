@@ -14,6 +14,8 @@ export interface ChildPlan {
   fullNote: string;
   /** Full mode: sent as the child's first message; empty sends nothing. */
   task: string;
+  /** Base64 images sent with the fork prompt or, in Full mode, with the task message. */
+  images?: Array<{ data: string; mimeType: string }>;
   labels: Record<string, string>;
   /** Where the child works; defaults to the parent's folder and workspace. */
   cwd?: string;
@@ -34,7 +36,7 @@ export async function launchChild(paseo: PaseoApi, parentId: string, plan: (pare
   const result = await paseo.agents.ref(parentId).refresh();
   if (!result || result.agent.archivedAt) throw new Error("The parent agent is no longer available.");
   const parent = result.agent;
-  const { mode, title, forkPrompt, fullNote, task, labels, cwd: targetCwd, workspaceId, linkParent = true } = plan(parent);
+  const { mode, title, forkPrompt, fullNote, task, images, labels, cwd: targetCwd, workspaceId, linkParent = true } = plan(parent);
   const cwd = targetCwd ?? parent.cwd;
   const thinkingOptionId = parent.thinkingOptionId ?? parent.effectiveThinkingOptionId;
   const featureValues = Object.fromEntries((parent.features ?? []).map(feature => [feature.id, feature.value]));
@@ -51,7 +53,7 @@ export async function launchChild(paseo: PaseoApi, parentId: string, plan: (pare
       const prefix = "<chat-history-summary>\n[Earlier history omitted; newest kept]\n";
       if (attachment.text.length > 100_000) attachment.text = prefix + attachment.text.slice(-(100_000 - prefix.length));
       const options = {
-        ...(linkParent ? { parent: parent.id } : {}), title, prompt: forkPrompt, labels,
+        ...(linkParent ? { parent: parent.id } : {}), title, prompt: forkPrompt, images, labels,
         config: {
           provider: parent.model ? `${parent.provider}/${parent.model}` : parent.provider,
           ...(parent.currentModeId ? { modeId: parent.currentModeId } : {}),
@@ -78,7 +80,7 @@ export async function launchChild(paseo: PaseoApi, parentId: string, plan: (pare
       modelId: parent.model, thinkingOptionId: thinkingOptionId ?? null,
       ...(parent.currentModeId ? { modeId: parent.currentModeId } : {}), featureValues,
     });
-    if (task) await daemon.sendAgentMessage(child.id, task);
+    if (task) await daemon.sendAgentMessage(child.id, task, { images });
     return { agentId: child.id, mode, title, parent };
   } catch (error) {
     // A failed full-mode launch must not leave an active half-configured child.

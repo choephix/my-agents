@@ -128,6 +128,7 @@ remain independent (its optional `/tan` toggle is off by default). There are no 
 ```text
 /tangent <task>
 /tan <task>
+/tangent --image [task]   (or -i): open the Tangent screen to add images
 ```
 
 Creates a child the same way `/side` does, but always picks the mode itself:
@@ -141,7 +142,8 @@ should call `report_to_parent` once when done and may call `tangent_progress`
 while working (below), and without that tool its final reply is handed back.
 
 Nothing moves: no pane, no navigation. Without a task the command refuses with
-an error toast.
+an error toast on the native apps; on web and desktop it opens the Tangent
+screen (below) instead.
 
 When the child's turn ends, the server sends one message into the parent:
 
@@ -180,7 +182,9 @@ only the tangent saw:
   dashed outline, on your side (Paseo's bubble shape; the text is the host's
   `StreamedText`, so it follows your content font and size). Only the tangent
   sees these words, never the main agent. A task over 20,000 characters is cut
-  there with `…`. Under the bubble, one muted status line:
+  there with `…`. Images sent with it show as a muted `1 image` / `2 images`
+  line inside the bubble (the count alone when there was no task). Under the
+  bubble, one muted status line:
   - while it runs: `tangent · running 0:42` (counted in the app, once a second)
     and a peek: its latest `tangent_progress` note, or, before its first note,
     its newest tool call, name and what it works on (`bash · sleep 120`,
@@ -208,6 +212,40 @@ one); otherwise the write would add the row at the end of the chat. Your words
 are also kept in the child's `side-agent.tangent-task` label, so a plugin
 reload keeps the bubble. The answer is the report message itself, drawn by a
 client transformer; the parent model still receives the plain report text.
+
+### Images: the Tangent screen (web and desktop)
+
+Paseo's composer refuses attachments on plugin slash commands ("Remove
+attachments to run /tangent."), so images go through the plugin's own
+**Tangent** screen. Three ways open it for the chat you are in, never touching
+plain `/tangent <task>`, which still launches at once:
+
+- `/tangent --image [task]` or `/tan -i [task]`: the task is prefilled;
+- `/tangent` or `/tan` alone, on web and desktop;
+- **Command Center → Tangent with images**.
+
+The screen holds a task field and a row of thumbnails, each with `×` to remove
+it. Images come from the `+` tile (the browser's file dialog, several at once),
+from pasting (Ctrl/⌘+V, e.g. a screenshot) while the screen or nothing else has
+focus, or from dropping files onto the screen. Ctrl/⌘+Enter or **Start
+tangent** launches it; the app then returns to the chat. **Cancel** returns
+without launching. Errors (a refused file, a failed launch) show in red.
+
+Limits, checked on the screen and again by the server's RPC schema: PNG, JPEG,
+WebP or GIF; up to 10 images, 8 MB each, 12 MB together (sent as base64, a
+third larger, inside one message that must stay well below Paseo's 32 MiB
+WebSocket frame limit). Paseo then shrinks any image over 2000 px or 4.5 MiB
+before the provider sees it.
+
+The images go with the tangent's first prompt in Fork mode, and with the task
+message in Full mode. A task is optional with images: the title becomes
+`Tangent: 1 image` / `Tangent: 2 images`, and the tangent is told "See the
+attached image(s)." as its task. Only the count is kept (child label
+`side-agent.tangent-images`, and the row); the images themselves live only in
+the tangent's own chat.
+
+Paseo's native iOS and Android apps don't give plugins an image picker, so
+there the screen only says so, with a **Back** button to the chat.
 
 ### Tangent tools: `report_to_parent` and `tangent_progress`
 

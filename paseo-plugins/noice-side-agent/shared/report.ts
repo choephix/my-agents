@@ -63,12 +63,14 @@ export type ParsedReport = {
 
 /**
  * A running tangent's row where /tangent was sent. `task`: your words (rows written before it
- * have only the title); `step`: its newest tool call, or empty.
+ * have only the title); `step`: its newest tool call, or empty; `imageCount`: images sent with
+ * the task (the count only, never the images).
  */
 export type RunningRow = {
   status: "running";
   title: string;
   task?: string;
+  imageCount?: number;
   startedAt: number;
   step: string;
   agentId: string;
@@ -80,6 +82,7 @@ export type EndedRow = {
   status: ParsedReport["status"];
   title: string;
   task?: string;
+  imageCount?: number;
   took: string;
   agentId: string;
   serverId: string;

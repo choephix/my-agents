@@ -7,6 +7,7 @@ import { parseTangentReports, TANGENT_REPORT_START, TANGENT_ROW_KIND } from "./s
 import { ContextSettings } from "./client/settings";
 import { createTangentRows, ReportRowData, TangentRowData } from "./client/tangent-row";
 import { MoveTabScreen } from "./client/move";
+import { TangentScreen } from "./client/tangent";
 
 // Slash callbacks and timeline rows have openScreen, not navigation. A registered screen
 // supplies the public host navigation on native as well as web, without private imports.
@@ -54,22 +55,26 @@ export default function contribute(client: PluginClientContext) {
     slash = client.addSlashCommand({ ...command, name: "side" });
   }
   // Stays in the background: no pane, no navigation. The child shows in the sub-agents strip.
-  const runTangent = (name: string) => async ({ args, agent, rpc }: PluginAgentCommandContext & { args: string }) => {
-    const task = args.trim();
+  // `--image`/`-i`, or no task on web, opens the Tangent screen: the composer refuses attachments on plugin commands.
+  const runTangent = (name: string) => async ({ args, agent, rpc, openScreen }: PluginAgentCommandContext & { args: string }) => {
+    const input = args.trim();
+    const flag = input.match(/^(?:--image|-i)(?:\s+|$)/);
+    const task = flag ? input.slice(flag[0].length).trim() : input;
+    if (flag || (!task && Platform.OS === "web")) return openScreen({ screenId: "tangent", params: { agentId: agent.id, title: agent.title ?? "", task } });
     if (!task) throw new Error(`/${name} needs a task: /${name} <task>`);
     await rpc(createTangent, { parentId: agent.id, task });
   };
   const tangent = client.addSlashCommand({
     name: "tangent",
-    description: "Background subagent with this chat's memory; its final reply comes back here",
-    argumentHint: "<task>",
+    description: "Background subagent with this chat's memory; its final reply comes back here · --image to attach",
+    argumentHint: "[--image] <task>",
     context: "agent",
     onSubmit: runTangent("tangent"),
   });
   const tan = client.addSlashCommand({
     name: "tan",
     description: "Alias for /tangent: background subagent that reports back here",
-    argumentHint: "<task>",
+    argumentHint: "[--image] <task>",
     context: "agent",
     onSubmit: runTangent("tan"),
   });
@@ -92,6 +97,17 @@ export default function contribute(client: PluginClientContext) {
   const reportRow = client.addTimelineRenderer({ kind: "tangent-report", version: 1, schema: ReportRowData, Component: rows.ReportMessageRow });
   const tangentRow = client.addTimelineRenderer({ kind: TANGENT_ROW_KIND, version: 1, schema: TangentRowData, Component: rows.TangentRow });
   const moveScreen = client.addScreen({ id: "move", title: "Move tab", Component: MoveTabScreen });
+  const tangentScreen = client.addScreen({ id: "tangent", title: "Tangent", Component: TangentScreen });
+  const tangentItem = client.addCommandCenterItem({
+    id: "tangent-images",
+    title: "Tangent with images",
+    icon: "ImagePlus",
+    keywords: ["tangent", "image", "screenshot", "paste", "subagent", "background"],
+    context: "agent",
+    onSelect({ agent, openScreen }) {
+      openScreen({ screenId: "tangent", params: { agentId: agent.id, title: agent.title ?? "" } });
+    },
+  });
   const moveItem = client.addCommandCenterItem({
     id: "move-tab",
     title: "Move tab to a new workspace",
@@ -102,5 +118,5 @@ export default function contribute(client: PluginClientContext) {
       openScreen({ screenId: "move", params: { agentId: agent.id, cwd: agent.cwd, title: agent.title ?? "", provider: agent.provider } });
     },
   });
-  return () => { moveItem(); moveScreen(); tangentRow(); reportRow(); reports(); tan(); tangent(); slash(); settings(); screen(); };
+  return () => { tangentItem(); tangentScreen(); moveItem(); moveScreen(); tangentRow(); reportRow(); reports(); tan(); tangent(); slash(); settings(); screen(); };
 }

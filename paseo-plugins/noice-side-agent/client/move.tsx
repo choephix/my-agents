@@ -4,6 +4,11 @@ import { useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { moveTab } from "../shared/preferences";
 
+/** The handler's own sentence, without Paseo's "Request failed:" prefix and `requestType=… code=…` tail. */
+export function rpcErrorText(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(/^Request failed:\s*/, "").replace(/\s+requestType=\S+(\s+code=\S+)?\s*$/, "");
+}
+
 /** Opened from the Command Center with the focused tab's agentId, cwd, title and provider. */
 export function MoveTabScreen({ params, theme, host, navigation }: PluginScreenProps) {
   const { colors } = theme;
@@ -31,8 +36,7 @@ export function MoveTabScreen({ params, theme, host, navigation }: PluginScreenP
       setState("moved");
       navigation?.openAgent({ agentId: moved.agentId, serverId: host.id });
     } catch (error) {
-      // The handler's own sentence, without Paseo's "Request failed:" prefix and `requestType=… code=…` tail.
-      setState((error instanceof Error ? error.message : String(error)).replace(/^Request failed:\s*/, "").replace(/\s+requestType=\S+(\s+code=\S+)?\s*$/, ""));
+      setState(rpcErrorText(error));
     } finally { pending.current = false; }
   };
   return (

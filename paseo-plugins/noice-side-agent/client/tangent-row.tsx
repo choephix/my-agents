@@ -4,6 +4,7 @@ import { copyText, Icon, Markdown, StreamedText, useToast } from "@getpaseo/plug
 import { useEffect, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { z } from "zod";
+import { imagesLabel } from "../shared/preferences";
 import type { EndedRow, ParsedReport, RunningRow } from "../shared/report";
 
 /*
@@ -31,6 +32,7 @@ const RunningRowData = z.object({
   status: z.literal("running"),
   title: z.string(),
   task: z.string().optional(),
+  imageCount: z.number().int().positive().optional(),
   startedAt: z.number(),
   step: z.string(),
   agentId: z.string(),
@@ -41,6 +43,7 @@ const EndedRowData = z.object({
   status: STATUS,
   title: z.string(),
   task: z.string().optional(),
+  imageCount: z.number().int().positive().optional(),
   took: z.string(),
   agentId: z.string(),
   serverId: z.string(),
@@ -147,7 +150,13 @@ function SentRow({ row, theme, openAgent }: { row: TangentRowData; theme: Plugin
   return (
     <View style={styles.sent}>
       <View style={[styles.bubble, { borderColor: withAlpha(muted, 0.5) }]}>
-        <StreamedText selectable text={row.task || shortTitle(row.title)} phase="complete" />
+        {row.task || !row.imageCount ? <StreamedText selectable text={row.task || shortTitle(row.title)} phase="complete" /> : null}
+        {row.imageCount ? (
+          <View style={styles.images}>
+            <Icon name="Image" size={12} color={muted} />
+            <Text style={[SMALL, { color: muted }]}>{imagesLabel(row.imageCount)}</Text>
+          </View>
+        ) : null}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -225,7 +234,8 @@ export function createTangentRows(openAgent: OpenAgent) {
 
 const styles = StyleSheet.create({
   sent: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "100%", marginTop: 4, marginBottom: 12 },
-  bubble: { maxWidth: "100%", borderWidth: 1, borderStyle: "dashed", borderRadius: 16, borderTopRightRadius: 2, padding: 16 },
+  bubble: { maxWidth: "100%", borderWidth: 1, borderStyle: "dashed", borderRadius: 16, borderTopRightRadius: 2, padding: 16, gap: 8 },
+  images: { flexDirection: "row", alignItems: "center", gap: 4 },
   line: { flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%", minHeight: 26, marginTop: 4, paddingHorizontal: 6, borderRadius: 6 },
   tag: { fontWeight: "600" },
   fixed: { flexShrink: 0 },
