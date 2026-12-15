@@ -26,7 +26,7 @@ export function parseNewWorkspaceEffort(metadata: Readonly<Record<string, unknow
 }
 
 export const ProjectEffortSchema = EffortSummarySchema.extend({
-  /** Folder holding `.scratch` (`acme-app`), shown when a project spans multiple roots. */
+  /** The effort folder's `Root.name` (`acme-app`, `acme-app · .slipbox/efforts`), shown when a project spans multiple roots. */
   rootLabel: z.string(),
 });
 export type ProjectEffort = z.infer<typeof ProjectEffortSchema>;

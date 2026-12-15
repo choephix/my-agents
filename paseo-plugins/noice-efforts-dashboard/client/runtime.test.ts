@@ -50,7 +50,7 @@ const overview = (slug: string | null, etag: string): Overview => ({
       name: "Example Task",
       projectName: "acme-app",
       dir: "/w",
-      root: "/w/.scratch",
+      roots: ["/w/.scratch"],
       skipped: null,
       binding: slug ? { kind: "effort", root: "/w/.scratch", slug, at: "2026-10-20T00:00:00.000Z" } : null,
       suggestion: null,

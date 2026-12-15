@@ -47,12 +47,67 @@ export function skipReason(root: string, home: string, excludedFolders: readonly
   return null;
 }
 
-/** `.scratch` folder for a settings entry: the folder itself, or the `.scratch` inside it. */
-export async function scratchFor(folder: string, home: string): Promise<string | null> {
-  const expanded = folder.trim().replace(/^~(?=$|\/)/, home);
-  if (!expanded || !path.isAbsolute(expanded)) return null;
-  if (path.basename(expanded) === ".scratch") return realOrNull(expanded);
-  return realOrNull(path.join(expanded, ".scratch"));
+/** The configured effort folder a path ends with (the longest one), null when none. */
+function effortDirOf(target: string, effortDirs: readonly string[]): string | null {
+  let best: string | null = null;
+  for (const dir of effortDirs) if (target.endsWith(path.sep + dir) && (!best || dir.length > best.length)) best = dir;
+  return best;
+}
+
+/**
+ * Effort folders (real paths) for an Extra folders entry: the folder itself when it ends with a
+ * configured effort folder (`…/.scratch`, `…/.slipbox/efforts`), else every configured effort
+ * folder inside it, else the folder itself when it is named `.scratch` or `efforts`. Empty when
+ * none exists.
+ */
+export async function rootsFor(folder: string, home: string, effortDirs: readonly string[]): Promise<string[]> {
+  const expanded = folder.trim().replace(/^~(?=$|\/)/, home).replace(/\/+$/, "");
+  if (!expanded || !path.isAbsolute(expanded)) return [];
+  const own = async () => {
+    const real = await realOrNull(expanded);
+    return real ? [real] : [];
+  };
+  if (effortDirOf(expanded, effortDirs)) return own();
+  const inside = await Promise.all(effortDirs.map((dir) => realOrNull(path.join(expanded, dir))));
+  const found = [...new Set(inside.filter((root): root is string => root !== null))];
+  if (found.length) return found;
+  return [".scratch", "efforts"].includes(path.basename(expanded)) ? own() : [];
+}
+
+export interface RootParts {
+  /** The folder holding the effort folder: `~/workspace/acme-app`. */
+  base: string;
+  /** The effort folder inside it: `.scratch`, `.slipbox/efforts`. */
+  dir: string;
+  /** `acme-app`. */
+  label: string;
+}
+
+/**
+ * Splits an effort folder at the configured effort folder it ends with (the longest):
+ * `~/w/acme-app/.slipbox/efforts` → `~/w/acme-app` + `.slipbox/efforts`. Other folders (an Extra
+ * folder named `efforts`) split at their last segment.
+ */
+export function rootParts(root: string, effortDirs: readonly string[]): RootParts {
+  const dir = effortDirOf(root, effortDirs) ?? path.basename(root);
+  const base = root.slice(0, root.length - dir.length - 1) || path.sep;
+  return { base, dir, label: path.basename(base) };
+}
+
+/**
+ * Display names: the owning folder's name (`acme-app`), plus ` · <dir>` for an effort folder whose
+ * owner also holds one earlier in `effortDirs` (`acme-app · .slipbox/efforts` beside
+ * `acme-app`'s `.scratch`).
+ */
+export function rootNames(roots: Iterable<string>, effortDirs: readonly string[]): Map<string, string> {
+  const rank = (dir: string) => {
+    const index = effortDirs.indexOf(dir);
+    return index < 0 ? effortDirs.length : index;
+  };
+  const parts = [...roots].map((root) => ({ root, ...rootParts(root, effortDirs) }));
+  const best = new Map<string, number>();
+  for (const part of parts) best.set(part.label, Math.min(best.get(part.label) ?? Infinity, rank(part.dir)));
+  return new Map(parts.map((part) => [part.root, rank(part.dir) > best.get(part.label)! ? `${part.label} · ${part.dir}` : part.label]));
 }
 
 interface CachedText {
@@ -270,7 +325,7 @@ export async function scanEffort(root: string, slug: string): Promise<EffortScan
 const scanning = new Map<string, Promise<EffortScan[]>>();
 
 /**
- * Every effort in a `.scratch` folder; folders with no map, issues or Markdown are skipped.
+ * Every effort in an effort folder; folders with no map, issues or Markdown are skipped.
  * Callers that overlap (two clients polling, overview and detail landing together) share one
  * pending scan; a finished scan is never reused.
  */
@@ -433,9 +488,9 @@ export function shortsFor(scans: readonly EffortScan[]): Map<string, string> {
   return shortNames(scans.map((scan) => scan.slug));
 }
 
-/** The effort's sibling artefact folder: `<repo>/.artifacts/<slug>/`. */
-export function artifactsDir(root: string, slug: string): string {
-  return path.join(path.dirname(root), ".artifacts", slug);
+/** The effort's artefact folder beside its effort folder's owner: `<base>/.artifacts/<slug>/` (see `rootParts`). */
+export function artifactsDir(base: string, slug: string): string {
+  return path.join(base, ".artifacts", slug);
 }
 
 const ARTIFACT_COUNT_CAP = 999;

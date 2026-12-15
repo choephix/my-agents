@@ -1,5 +1,6 @@
 Wayfinder efforts (`.scratch/<effort>/map.md` + `issues/NN-*.md`) inside Paseo, read-only. Built on
-Paseo 0.12.0 from local mock pages.
+Paseo 0.12.0 from local mock pages. Since 2026-12-14 the effort folders are configurable and a
+workspace can have several at once (e.g. `.scratch` and `.slipbox/efforts`); see Data rules.
 
 ## Status (2026-10-20)
 All four steps built and checked live in the web app, dark and light (desktop 1440 px, explorer
@@ -36,7 +37,7 @@ records the resolution.
   (including suggestions) and "No effort" render nothing. Works on web, desktop, and phones.
 - **New workspace effort picker** (`addNewWorkspaceItem` → searchable `Effort` combobox beside the
   project/branch setup controls; badge on desktop, full-width field on phones): appears only for
-  projects with `.scratch` efforts, lets you bind the new workspace to an effort (or explicitly
+  projects with efforts in any effort folder, lets you bind the new workspace to an effort (or explicitly
   mark **No effort**, or **Clear effort**) before creating it. Stores the choice in workspace
   metadata (`noice-efforts-dashboard.effort`) and records the binding in `bindings.json` from
   `workspace.create.after`, pushing an immediate overview update so the sidebar row badge and
@@ -44,10 +45,13 @@ records the resolution.
 - **Sidebar row "Efforts"** → global screen (⌘K "All efforts"): search over efforts, tickets, docs
   and workspace names (results grouped, replacing the table while typing; `/` focuses), project
   chips, a muted warnings line under them only when the server noticed a problem (an Extra folder
-  with no `.scratch`, unreadable settings, no agent list), columns Done / Effort / Open tickets /
-  Workspaces / Next / Touched. Per `.scratch`
+  with no effort folder, unreadable settings, no agent list), columns Done / Effort / Open tickets /
+  Workspaces / Next / Touched. Per effort folder
   group: efforts with a bound or suggested workspace, then **Touched this week, no workspace**,
-  then the older ones folded (newest first), then workspaces with no effort and no suggestion.
+  then the older ones folded (newest first), then workspaces with no effort and no suggestion
+  (a workspace with several effort folders is listed there once, under its first). A group and its
+  chip are named after the folder holding the effort folder (`acme-app`); a second effort folder of
+  the same owner adds its path (`acme-app · .slipbox/efforts`).
   Opened from a workspace (pill or ⋯ → All efforts): that project only ("show all" undoes it) and
   the effort marked "you came from …". Clicking a row reads the effort in a right column (the
   same component as the panel, keyed by effort path, so efforts without a workspace are
@@ -60,8 +64,9 @@ records the resolution.
 - Settings → Plugins → noice-efforts-dashboard's menu → **Efforts** (route
   `/settings/hosts/<server>/plugins/noice-efforts-dashboard/folders`): **Show header button** (the
   header pill, on by default; off removes it from every workspace header and phone ⋯ menu, the
-  Efforts tab and sidebar row stay), **Extra folders** and **Excluded
-  folders** (comma-separated, one Save), and **Commits shown** (10 / 30 / 50 / 100, default 30).
+  Efforts tab and sidebar row stay), **Effort folders** (`effortDirs`, default `.scratch`),
+  **Extra folders** and **Excluded folders** (comma-separated, one Save), and **Commits shown**
+  (10 / 30 / 50 / 100, default 30).
   A save re-reads the overview, so it applies at once. Not in the settings sidebar.
 
 ## Efforts tab
@@ -89,8 +94,10 @@ records the resolution.
 - `⋯`: Switch effort…, Open map.md, Copy path, All efforts, Unbind, and the legend.
 - **Unbound (U):** suggestion card with its reason in words and Bind · New effort · No effort; a
   search over efforts, tickets and docs of this project (server-side, grouped Efforts / Tickets /
-  Docs; picking a ticket or doc binds and opens it; `/` focuses on web); "Recent in <project> · 6";
-  "All efforts in <project>". New effort starts a chat that charts the map and binds at once.
+  Docs; picking a ticket or doc binds and opens it; `/` focuses on web), over all of the
+  workspace's effort folders at once; "Recent in <project> · 6";
+  "All efforts in <project>". New effort starts a chat that charts the map and binds at once; with
+  several effort folders it offers one button per folder (the first is preselected).
 - Below 260 px the bar, the status pill and `· blocks 04` give way.
 - Every clickable thing shows hover (web) and press: a fill one step from what it rests on
   (`hover` / `press` / `hoverHot` in `marks.tsx`: 6 % / 12 % toward the text colour, about
@@ -103,11 +110,23 @@ records the resolution.
   Older apps get Paseo's default sizes.
 
 ## Data rules
-- Roots: the `.scratch` of every Paseo workspace (realpath, deduped, so worktrees share their
-  repository's efforts) plus the extra folders setting. `__share__` copies and folders under an
-  Excluded folder are skipped unless listed in Extra folders; a workspace whose `.scratch` is skipped says so in its Efforts tab, with
+- Effort folders (`effortDirs`, Settings → Effort folders): relative paths inside a workspace
+  whose subfolders are efforts, in order of preference, default `.scratch`. Entries are trimmed,
+  `./` and surrounding slashes dropped; absolute or `~` paths, `..` segments and empty entries are
+  ignored, duplicates kept once, and an empty list means `.scratch`.
+- Roots: every effort folder of every Paseo workspace (its own, else its project's; realpath,
+  deduped, so worktrees share their repository's efforts), so one workspace can have several, plus
+  the extra folders setting. An Extra folder is an effort folder itself (it ends with a configured
+  effort folder, or is named `.scratch` or `efforts`) or a folder holding one or more.
+  `__share__` copies and folders under an
+  Excluded folder are skipped unless listed in Extra folders; a workspace whose effort folder is skipped says so in its Efforts tab, with
   the reason and where to list it. `_to_organize_`, hidden folders and folders with no
   map/issues/Markdown are not efforts. No map: title = first `# ` of the biggest top-level `.md`.
+- Reads (detail, files, search, bind) accept a root an overview listed, or one that is its own
+  real path and ends with `.scratch` or a configured effort folder, or that an Extra folder
+  resolves to. An effort's `.artifacts/<slug>/` sits beside the effort folder's owner
+  (`acme-app/.artifacts/`, also for `acme-app/.slipbox/efforts`), and its path reads
+  `acme-app/.slipbox/efforts/<slug>`.
 - Ticket status = first word of `Status:` (bold, dates and prose allowed) → open / claimed /
   done / parked; unknown words count as open. Blocked = open and a `Blocked by:` ticket here is
   not done; `acme-widgets 08` style references resolve to the other effort; prose blocks nothing.
@@ -116,15 +135,21 @@ records the resolution.
 - Leans on = sibling efforts linked as `../<slug>/` from map.md outside Out of scope; the reason is
   the linking bullet's bold lead or first clause.
 - Not committed = `git status` of the repo owning the effort's real path (so the symlinked worktree
-  `.scratch` shows the shared repository's changes).
+  `.scratch` shows the shared repository's changes, and an effort folder that is its own nested
+  repo, like `.slipbox`, shows and watches that repo's status and log).
 - Binding: workspace id → effort in `~/.paseo/plugin-data/efforts-dashboard/bindings.json`
   (or "no effort"); Unbind deletes the workspace's entry. Never set silently. Suggestions, in
-  order: the folder's `.omp/RULES.md`, `.scratch/<slug>/` mentions in the last 256 KB of the
+  order: the folder's `.omp/RULES.md`, `<effortDir>/<slug>/` mentions for every effort folder
+  (plus `[[efforts/<slug>…]]` wikilinks for a folder named `efforts`) in the last 256 KB of the
   workspace's chats of the last 3 days (3+ and twice the runner-up), workspace name, newest files
-  (only when no other workspace shares the `.scratch`).
+  (only from effort folders no other workspace shares). Candidates come from all of the
+  workspace's effort folders; the suggestion names the folder holding the winner. Chats are read
+  from OMP's session file, Claude Code's project log, or Antigravity's
+  `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` (id from the
+  provider's persisted `sessionId`/`conversationId`).
 - Files are cached by mtime; the daemon pushes updates via Paseo 0.17 `defineSubscription`
   (`efforts.overview.watch` and `efforts.detail.watch`) with zero periodic client polling.
-  An `EffortsWatcher` watches active `.scratch` roots two levels deep (`root`, `<slug>`, and
+  An `EffortsWatcher` watches active effort folders two levels deep (`root`, `<slug>`, and
   first-level subfolders) plus the owning repo's `.git` dir (`index`/`HEAD`/`logs/HEAD`) while an
   effort detail surface is visible, closing all `FSWatcher`s whenever no client is subscribed.
   Bindings, settings saves, workspace creation/archival/renames, and chat turns in unbound
@@ -172,5 +197,7 @@ records the resolution.
 subscription contracts, new-workspace metadata/RPC, parser, settings), `client/` (panel, row-badge,
 new-workspace picker, effort view, unbound view, search results, marks, Markdown renderer copied
 from noice-omp-slash-aliases). Tests: `npx vitest run` (parser variants, symlinked roots, bindings
-store, filesystem/git watcher, uncommitted line counts, bind/push races, row badge, new-workspace
+store, filesystem/git watcher, uncommitted line counts, bind/push races, multiple effort folders
+(settings cleanup, Extra folders, names, guard, suggestions, nested git repo, Antigravity
+transcripts), row badge, new-workspace
 picker and create hook, ticket body, links). Screenshots: `screenshots/`.

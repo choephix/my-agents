@@ -23,7 +23,7 @@ import {
   type ProjectEffort,
   type projectEffortsRpc,
 } from "../shared/new-workspace";
-import { MAX_COMMITS, type folderSettings } from "../shared/settings";
+import { DEFAULT_EFFORT_DIRS, MAX_COMMITS, effortDirsOf, type folderSettings } from "../shared/settings";
 import type { BindingStore } from "./bindings";
 import { commits, effortChanges, numstat, sectionChanges, type Change } from "./git";
 import { firstParagraph, headFields, knownStatus, lead, plain, sections, siblingLinks, topBullets } from "../shared/parse";
@@ -35,14 +35,16 @@ import {
   readText,
   realOrNull,
   resolveTickets,
+  rootNames,
+  rootParts,
+  rootsFor,
   scanEffort,
   scanRoot,
-  scratchFor,
   shortsFor,
   summarize,
   type EffortScan,
 } from "./scan";
-import { suggest, type AgentTranscript } from "./suggest";
+import { suggest, type AgentTranscript, type SuggestRoot } from "./suggest";
 
 type FolderSettings = PluginSettings<(typeof folderSettings)["schema"]>;
 type Workspace = PaseoWorkspace;
@@ -81,16 +83,50 @@ function listAgents(paseo: PaseoApi): Promise<AgentEntry[]> {
   return result;
 }
 
-/** OMP keeps the session file as the native handle; Claude Code under `~/.claude/projects`. */
-function transcriptOf(entry: AgentEntry): string | null {
+interface Persistence {
+  provider?: string;
+  sessionId?: string;
+  nativeHandle?: string;
+  metadata?: { pluginProviderPersistence?: { data?: { sessionId?: unknown; conversationId?: unknown } } } | null;
+}
+
+/**
+ * Antigravity's conversation id: the plugin provider's persisted data (`sessionId`, or
+ * `conversationId` from older providers), else the same JSON behind `plugin:` in `sessionId`, else
+ * a plain `sessionId`. Null unless it is one safe path segment.
+ */
+function antigravityId(persistence: Persistence): string | null {
+  const data = persistence.metadata?.pluginProviderPersistence?.data;
+  let id: unknown = data?.sessionId ?? data?.conversationId;
+  const sessionId = persistence.sessionId;
+  if (!id && sessionId?.startsWith("plugin:")) {
+    try {
+      const parsed = JSON.parse(sessionId.slice("plugin:".length)) as { data?: { sessionId?: unknown; conversationId?: unknown } } | null;
+      id = parsed?.data?.sessionId ?? parsed?.data?.conversationId;
+    } catch {
+      id = null;
+    }
+  } else if (!id) id = sessionId;
+  return typeof id === "string" && /^[A-Za-z0-9._-]+$/.test(id) && id !== "." && id !== ".." ? id : null;
+}
+
+/**
+ * OMP keeps the session file as the native handle; Claude Code under `~/.claude/projects`;
+ * Antigravity in its brain folder (`transcript.jsonl`, the compact log).
+ */
+export function transcriptOf(entry: AgentEntry): string | null {
   const { agent } = entry;
-  const persistence = agent.persistence as { provider?: string; sessionId?: string; nativeHandle?: string } | null;
+  const persistence = agent.persistence as Persistence | null;
   if (!persistence) return null;
   if (persistence.nativeHandle && path.isAbsolute(persistence.nativeHandle) && persistence.nativeHandle.endsWith(".jsonl")) {
     return persistence.nativeHandle;
   }
   if (persistence.provider === "claude" && persistence.sessionId) {
     return path.join(home, ".claude", "projects", agent.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${persistence.sessionId}.jsonl`);
+  }
+  if (persistence.provider === "antigravity" || agent.provider === "antigravity") {
+    const id = antigravityId(persistence);
+    return id ? path.join(home, ".gemini", "antigravity-cli", "brain", id, ".system_generated", "logs", "transcript.jsonl") : null;
   }
   return null;
 }
@@ -99,14 +135,12 @@ function workspaceDir(workspace: Workspace): string {
   return workspace.workspaceDirectory ?? workspace.projectRootPath;
 }
 
-async function workspaceRoot(workspace: Workspace): Promise<string | null> {
-  const own = await realOrNull(path.join(workspaceDir(workspace), ".scratch"));
-  return own ?? (await realOrNull(path.join(workspace.projectRootPath, ".scratch")));
-}
-
-/** `~/workspace/acme-app/.scratch` → `acme-app`. */
-function rootLabel(root: string): string {
-  return path.basename(path.dirname(root));
+/** Real paths of the workspace's effort folders, in `effortDirs` order: its own, else its project's. */
+async function workspaceRoots(workspace: Workspace, effortDirs: readonly string[]): Promise<string[]> {
+  const found = await Promise.all(
+    effortDirs.map(async (dir) => (await realOrNull(path.join(workspaceDir(workspace), dir))) ?? (await realOrNull(path.join(workspace.projectRootPath, dir)))),
+  );
+  return [...new Set(found.filter((root): root is string => root !== null))];
 }
 
 /**
@@ -118,7 +152,7 @@ function unlessUnchanged<T extends object>(value: T, since: string | undefined):
   return etag === since ? { unchanged: true, etag } : { ...value, etag };
 }
 
-/** An effort is one folder directly inside `.scratch`. */
+/** An effort is one folder directly inside an effort folder. */
 function checkSlug(slug: string): void {
   if (!slug || slug === "." || slug === ".." || slug.includes("/") || slug.includes(path.sep)) throw new Error(`Not an effort folder: ${slug}`);
 }
@@ -132,6 +166,8 @@ export class EffortsService {
 
   /** Roots this service has listed; reads are refused anywhere else. */
   private knownRoots = new Set<string>();
+  /** Cleaned `effortDirs` from the last settings read. */
+  private effortDirs: string[] = [...DEFAULT_EFFORT_DIRS];
 
   /** Drops the cached agent list so transcript-based suggestions re-read after a chat turn. */
   invalidateAgents(): void {
@@ -151,16 +187,20 @@ export class EffortsService {
       this.bindings.all(),
       this.settings.read(),
     ]);
+    const effortDirs = settings.status === "ready" ? effortDirsOf(settings.values.effortDirs) : [...DEFAULT_EFFORT_DIRS];
+    this.effortDirs = effortDirs;
     const live = workspaces.filter((workspace) => !workspace.archivingAt && !workspace.internal);
-    const roots = await Promise.all(live.map(workspaceRoot));
+    const roots = await Promise.all(live.map((workspace) => workspaceRoots(workspace, effortDirs)));
     const rootSet = new Set<string>();
     const excludedFolders = settings.status === "ready" ? settings.values.excludedFolders : [];
-    roots.forEach((root) => root && !skipReason(root, home, excludedFolders) && rootSet.add(root));
+    roots.flat().forEach((root) => !skipReason(root, home, excludedFolders) && rootSet.add(root));
     if (settings.status === "ready") {
       for (const folder of settings.values.extraFolders) {
-        const root = await scratchFor(folder, home);
-        if (root) rootSet.add(root);
-        else warnings.push(`Extra folder ${folder} has no .scratch folder (Settings → Plugins → noice-efforts-dashboard → Efforts)`);
+        const found = await rootsFor(folder, home, effortDirs);
+        found.forEach((root) => rootSet.add(root));
+        if (!found.length) {
+          warnings.push(`Extra folder ${folder} has no effort folder (${effortDirs.join(", ")}) (Settings → Plugins → noice-efforts-dashboard → Efforts)`);
+        }
       }
     } else {
       warnings.push(`Efforts settings unreadable: ${settings.error}`);
@@ -169,27 +209,32 @@ export class EffortsService {
     const scansByRoot = new Map<string, EffortScan[]>();
     await Promise.all([...rootSet].map(async (root) => scansByRoot.set(root, await scanRoot(root))));
     const out: Root[] = [];
-    for (const [root, scans] of scansByRoot) {
-      if (!scans.length) continue;
+    const listed = [...scansByRoot].filter(([, scans]) => scans.length);
+    const names = rootNames(
+      listed.map(([root]) => root),
+      effortDirs,
+    );
+    for (const [root, scans] of listed) {
       const shorts = shortsFor(scans);
       const efforts = await Promise.all(scans.map((scan) => summarize(scan, scans, shorts)));
       efforts.sort((a, b) => b.touchedMs - a.touchedMs);
-      out.push({ root, label: rootLabel(root), efforts });
+      const { label, dir } = rootParts(root, effortDirs);
+      out.push({ root, label, dir, name: names.get(root) ?? label, efforts });
     }
     out.sort((a, b) => (b.efforts[0]?.touchedMs ?? 0) - (a.efforts[0]?.touchedMs ?? 0));
     this.knownRoots = new Set(out.map((root) => root.root));
     this.onRoots?.(rootSet);
 
     const sharedCount = new Map<string, number>();
-    roots.forEach((root) => root && sharedCount.set(root, (sharedCount.get(root) ?? 0) + 1));
+    roots.flat().forEach((root) => sharedCount.set(root, (sharedCount.get(root) ?? 0) + 1));
     let agents: AgentEntry[] | null = null;
     const infos: WorkspaceInfo[] = await Promise.all(
       live.map(async (workspace, index): Promise<WorkspaceInfo> => {
-        const root = roots[index] && scansByRoot.get(roots[index]!)?.length ? roots[index] : null;
-        const skipped = roots[index] && !rootSet.has(roots[index]!) ? skipReason(roots[index]!, home, excludedFolders) : null;
+        const own = roots[index].filter((root) => scansByRoot.get(root)?.length);
+        const skipped = roots[index].map((root) => (rootSet.has(root) ? null : skipReason(root, home, excludedFolders))).find(Boolean) ?? null;
         const binding = bindings[workspace.id] ?? null;
         let suggestion = null;
-        if (!binding && root) {
+        if (!binding && own.length) {
           if (!agents) {
             agents = await listAgents(paseo).catch((error: unknown) => {
               warnings.push(`Agent list unavailable, so no suggestions from chats: ${String(error)}`);
@@ -201,12 +246,17 @@ export class EffortsService {
             .filter(({ agent }) => agent.workspaceId === workspace.id && Date.parse(agent.updatedAt) >= since)
             .map((entry) => ({ title: entry.agent.title, file: transcriptOf(entry) }))
             .filter((entry): entry is AgentTranscript => entry.file !== null);
+          const suggestRoots: SuggestRoot[] = own.map((root) => ({
+            root,
+            dir: rootParts(root, effortDirs).dir,
+            scans: scansByRoot.get(root) ?? [],
+            shared: (sharedCount.get(root) ?? 0) > 1,
+          }));
           suggestion = await suggest({
             workspace: { name: workspace.title || workspace.name, dir: workspaceDir(workspace) },
-            root,
-            scans: scansByRoot.get(root) ?? [],
+            roots: suggestRoots,
+            effortDirs,
             transcripts,
-            rootShared: (sharedCount.get(root) ?? 0) > 1,
           }).catch(() => null);
         }
         return {
@@ -214,7 +264,7 @@ export class EffortsService {
           name: workspace.title || workspace.name,
           projectName: workspace.projectDisplayName,
           dir: workspaceDir(workspace),
-          root,
+          roots: own,
           skipped,
           binding,
           suggestion,
@@ -226,9 +276,22 @@ export class EffortsService {
     return unlessUnchanged({ home, roots: out, workspaces: infos, warnings, showHeaderButton, commitsShown }, since);
   }
 
+  /**
+   * Roots listed by an overview pass at once; any other must be its own real path and either end
+   * with `.scratch` or a configured effort folder, or be one an Extra folders entry resolves to.
+   */
   private async guardRoot(root: string): Promise<void> {
     if (this.knownRoots.has(root)) return;
-    if (path.basename(root) !== ".scratch" || (await realOrNull(root)) !== root) throw new Error(`Not a .scratch folder: ${root}`);
+    if ((await realOrNull(root)) === root) {
+      const settings = await this.settings.read();
+      const effortDirs = settings.status === "ready" ? effortDirsOf(settings.values.effortDirs) : [...DEFAULT_EFFORT_DIRS];
+      this.effortDirs = effortDirs;
+      // `.scratch` stays allowed whatever the setting says, as before effort folders were configurable.
+      if ([".scratch", ...effortDirs].some((dir) => root.endsWith(path.sep + dir))) return;
+      const extras = settings.status === "ready" ? settings.values.extraFolders : [];
+      for (const folder of extras) if ((await rootsFor(folder, home, effortDirs)).includes(root)) return;
+    }
+    throw new Error(`Not an effort folder: ${root}`);
   }
 
   async detail({ root, slug, since }: RpcInput<typeof detailRpc>): Promise<RpcOutput<typeof detailRpc>> {
@@ -244,6 +307,7 @@ export class EffortsService {
     const head = headFields(mapText);
     const mapSections = sections(mapText);
 
+    const parts = rootParts(root, this.effortDirs);
     const git = await effortChanges(scan.key, root);
     const changes = git?.changes ?? [];
     const stats = git ? await numstat(git.top, scan.key, changes) : new Map<string, { added: number; removed: number }>();
@@ -350,7 +414,7 @@ export class EffortsService {
           .map((file) => ({ rel: `${folder.name}/${file.name}`, name: file.name, mtimeMs: file.mtimeMs })),
       });
     }
-    const artifacts = listArtifacts(artifactsDir(root, slug));
+    const artifacts = listArtifacts(artifactsDir(parts.base, slug));
     if (artifacts.count) {
       docs.push({
         name: ".artifacts",
@@ -386,7 +450,7 @@ export class EffortsService {
     return unlessUnchanged(
       {
         summary,
-        displayPath: path.join(rootLabel(root), ".scratch", slug),
+        displayPath: path.join(parts.label, parts.dir, slug),
         title: summary.title,
         mapStatusRaw: head.fields.get("status") ?? null,
         destination: summary.destination,
@@ -459,14 +523,14 @@ export class EffortsService {
     return rows.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
   }
 
-  async search({ query, root, current }: RpcInput<typeof searchRpc>, context: PluginHandlerContext): Promise<RpcOutput<typeof searchRpc>> {
+  async search({ query, roots: scope, current }: RpcInput<typeof searchRpc>, context: PluginHandlerContext): Promise<RpcOutput<typeof searchRpc>> {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const empty = { efforts: [], tickets: [], docs: [] };
     if (!words.length) return empty;
-    if (root) await this.guardRoot(root);
+    if (scope?.length) for (const root of scope) await this.guardRoot(root);
     // Right after a plugin restart nothing is known yet: list the roots first, instead of finding nothing.
     else if (!this.knownRoots.size) await this.overview({}, context);
-    const roots = root ? [root] : [...this.knownRoots];
+    const roots = scope?.length ? scope : [...this.knownRoots];
     const number = words.length === 1 && /^#?\d{1,3}$/.test(words[0]) ? words[0].replace("#", "").padStart(2, "0") : null;
     const hits = (text: string) => {
       const lower = text.toLowerCase();
@@ -518,7 +582,7 @@ export class EffortsService {
   async read({ root, slug, rel }: RpcInput<typeof readRpc>): Promise<RpcOutput<typeof readRpc>> {
     checkSlug(slug);
     await this.guardRoot(root);
-    const artifacts = artifactsDir(root, slug);
+    const artifacts = artifactsDir(rootParts(root, this.effortDirs).base, slug);
     const abs = rel.startsWith(".artifacts/") ? path.resolve(artifacts, rel.slice(".artifacts/".length)) : path.resolve(root, slug, rel);
     if (!abs.startsWith(root + path.sep) && !abs.startsWith(artifacts + path.sep)) throw new Error(`Outside ${root}: ${rel}`);
     const { text, mtimeMs, truncated } = await readText(abs);
@@ -540,7 +604,7 @@ export class EffortsService {
 
   /**
    * Lists efforts available for one project on the New workspace screen: the project's own
-   * `.scratch`, any live workspace `.scratch` under that project, and any Extra folder inside it.
+   * effort folders, those of any live workspace of that project, and any Extra folder inside it.
    */
   async projectEfforts(
     { projectId, query }: RpcInput<typeof projectEffortsRpc>,
@@ -552,12 +616,11 @@ export class EffortsService {
       this.settings.read(),
     ]);
     const excludedFolders = settings.status === "ready" ? settings.values.excludedFolders : [];
+    const effortDirs = settings.status === "ready" ? effortDirsOf(settings.values.effortDirs) : [...DEFAULT_EFFORT_DIRS];
+    this.effortDirs = effortDirs;
     const extraRoots = new Set<string>();
     if (settings.status === "ready") {
-      for (const folder of settings.values.extraFolders) {
-        const root = await scratchFor(folder, home);
-        if (root) extraRoots.add(root);
-      }
+      for (const folder of settings.values.extraFolders) for (const root of await rootsFor(folder, home, effortDirs)) extraRoots.add(root);
     }
 
     const projectRoots = new Set<string>();
@@ -568,7 +631,7 @@ export class EffortsService {
 
     const project = projectList.projects.find((candidate) => candidate.projectId === projectId);
     if (project?.projectRootPath) {
-      addIfAllowed(await realOrNull(path.join(project.projectRootPath, ".scratch")));
+      for (const dir of effortDirs) addIfAllowed(await realOrNull(path.join(project.projectRootPath, dir)));
       const projectReal = await realOrNull(project.projectRootPath);
       if (projectReal) {
         for (const extraRoot of extraRoots) {
@@ -577,11 +640,12 @@ export class EffortsService {
       }
     }
     const projectWorkspaces = workspaces.filter((workspace) => !workspace.archivingAt && !workspace.internal && workspace.projectId === projectId);
-    const workspaceRoots = await Promise.all(projectWorkspaces.map(workspaceRoot));
-    workspaceRoots.forEach(addIfAllowed);
+    const found = await Promise.all(projectWorkspaces.map((workspace) => workspaceRoots(workspace, effortDirs)));
+    found.flat().forEach(addIfAllowed);
 
     const all: ProjectEffort[] = [];
     let rootCount = 0;
+    const names = rootNames(projectRoots, effortDirs);
     await Promise.all(
       [...projectRoots].map(async (root) => {
         const scans = await scanRoot(root);
@@ -589,7 +653,7 @@ export class EffortsService {
         rootCount++;
         this.knownRoots.add(root);
         const shorts = shortsFor(scans);
-        const label = rootLabel(root);
+        const label = names.get(root) ?? rootParts(root, effortDirs).label;
         const summaries = await Promise.all(scans.map((scan) => summarize(scan, scans, shorts)));
         for (const summary of summaries) all.push({ ...summary, rootLabel: label });
       }),

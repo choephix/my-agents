@@ -45,11 +45,11 @@ function colWidth(c: Palette, px: number) {
   return { width: Math.round((px * c.type.base.fontSize) / 14) };
 }
 
-/** One group per `.scratch`: efforts with a workspace (bound or suggested), then this week's, then the rest. */
+/** One group per effort folder: efforts with a workspace (bound or suggested), then this week's, then the rest. */
 function groupsOf(overview: Overview): Group[] {
   const now = Date.now();
   return overview.roots.map((root) => {
-    const workspaces = overview.workspaces.filter((workspace) => workspace.root === root.root);
+    const workspaces = overview.workspaces.filter((workspace) => workspace.roots.includes(root.root));
     const served: EffortSummary[] = [];
     const recent: EffortSummary[] = [];
     const others: EffortSummary[] = [];
@@ -61,12 +61,13 @@ function groupsOf(overview: Overview): Group[] {
     }
     served.sort((a, b) => Number(!workspacesOf(overview, a).bound.length) - Number(!workspacesOf(overview, b).bound.length) || b.touchedMs - a.touchedMs);
     others.sort((a, b) => b.touchedMs - a.touchedMs);
-    const idle = workspaces.filter((workspace) => !workspace.binding && !workspace.suggestion);
+    // A workspace with several effort folders is listed as idle once, under its first.
+    const idle = workspaces.filter((workspace) => !workspace.binding && !workspace.suggestion && workspace.roots[0] === root.root);
     return { root, workspaces, served, recent, others, idle };
   });
 }
 
-/** Position of every group and row as drawn, by `.scratch` path and effort key. */
+/** Position of every group and row as drawn, by effort folder path and effort key. */
 function ranksOf(groups: Group[]): Map<string, number> {
   const ranks = new Map<string, number>();
   for (const group of groups) {
@@ -126,7 +127,7 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
       </View>
     );
   }
-  const shown = chosen ?? new Set(from?.root ? [from.root] : data.roots.map((root) => root.root));
+  const shown = chosen ?? new Set(from?.roots.length ? from.roots : data.roots.map((root) => root.root));
   const toggleIn = (set: Set<string>, key: string) => {
     const next = new Set(set);
     if (next.has(key)) next.delete(key);
@@ -327,7 +328,7 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
               ]}
             >
               <Text style={{ fontSize: c.type.small.fontSize, color: on ? c.fg : c.muted }}>
-                {root.label} <Text style={{ opacity: 0.8 }}>{root.efforts.length}</Text>
+                {root.name} <Text style={{ opacity: 0.8 }}>{root.efforts.length}</Text>
               </Text>
             </Interactive>
           );
@@ -377,7 +378,7 @@ export function GlobalScreen({ theme, layout, params, navigation }: PluginScreen
               <View key={group.root.root}>
                 <RowButton c={c} onPress={() => setCollapsed(toggleIn(collapsed, group.root.root))} style={[styles.ghead, { paddingHorizontal: gutter }]}>
                   <Icon name={isCollapsed ? "ChevronRight" : "ChevronDown"} size={12} color={c.muted} />
-                  <Text style={{ ...c.type.small, color: c.fg, fontWeight: "600", flexShrink: 0 }}>{group.root.label}</Text>
+                  <Text style={{ ...c.type.small, color: c.fg, fontWeight: "600", flexShrink: 0 }}>{group.root.name}</Text>
                   <Text numberOfLines={1} style={{ ...c.type.small, color: c.muted, flexShrink: 1 }}>
                     {group.workspaces.length} workspace{group.workspaces.length === 1 ? "" : "s"}
                     {elsewhere.size ? ` (${[...elsewhere].map(([name, count]) => `${count} in ${name}`).join(", ")})` : ""} · {group.root.efforts.length} efforts

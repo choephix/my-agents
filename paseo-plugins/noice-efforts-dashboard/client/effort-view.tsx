@@ -231,7 +231,7 @@ function Overview(props: InnerProps & { narrow: boolean }) {
   const menuItems: MenuItem[] = [
     ...(props.workspaceId ? [{ icon: "ArrowLeftRight", label: "Switch effort…", onPress: () => update({ page: { kind: "switch" } }) }] : []),
     ...(summary.hasMap ? [{ icon: "File", label: "Open map.md", onPress: () => update({ page: { kind: "doc", rel: "map.md" } }) }] : []),
-    { icon: "Copy", label: "Copy path", hint: `.scratch/${summary.slug}`, onPress: () => void copy(summary.key, "the effort path") },
+    { icon: "Copy", label: "Copy path", hint: data.displayPath, onPress: () => void copy(summary.key, "the effort path") },
     { icon: "LayoutGrid", label: "All efforts", onPress: () => openAllEfforts(props.workspaceId ?? undefined, summary.key) },
     ...(props.workspaceId
       ? [{ icon: "Unlink", label: `Unbind from ${props.workspaceName ?? "this workspace"}`, muted: true, onPress: () => bindOrToast(toast, props.workspaceId!, { kind: "clear" }) }]

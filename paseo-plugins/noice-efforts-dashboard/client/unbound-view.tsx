@@ -69,9 +69,15 @@ export function UnboundView(props: {
   const [creating, setCreating] = useState(false);
   const data = overview.data;
   const workspace = data?.workspaces.find((candidate) => candidate.id === props.workspaceId);
-  const root = data?.roots.find((candidate) => candidate.root === (props.current?.root ?? workspace?.root));
+  // The current effort's folder first, then the workspace's own effort folders.
+  const rootIds = [...new Set([...(props.current ? [props.current.root] : []), ...(workspace?.roots ?? [])])];
+  const roots = rootIds.flatMap((id) => data?.roots.find((candidate) => candidate.root === id) ?? []);
+  const place = [...new Set(roots.map((root) => root.label))].join(" + ");
   // A bare number finds the current effort's ticket first (the server compares `<root>/<slug>`).
-  const search = useSearch(query, { root: root?.root, current: props.current ? `${props.current.root}/${props.current.slug}` : undefined });
+  const search = useSearch(query, {
+    roots: roots.map((root) => root.root),
+    current: props.current ? `${props.current.root}/${props.current.slug}` : undefined,
+  });
 
   /** Shows the effort at once; a failed bind puts the old one back and says so. */
   const choose = (effort: { root: string; slug: string }, page?: Page) => {
@@ -84,24 +90,25 @@ export function UnboundView(props: {
   let body;
   if (!data || !workspace) {
     body = <Text style={{ ...c.type.small, color: c.muted, padding: 12 }}>{overview.isError ? String(overview.error) : "Loading efforts…"}</Text>;
-  } else if (!root && workspace.skipped) {
+  } else if (!roots.length && workspace.skipped) {
     body = (
       <View style={{ padding: 12, gap: 8 }}>
         <Text style={{ ...c.type.small, color: c.muted }}>
-          This folder's .scratch is skipped: {workspace.skipped}. Add it under Settings → Plugins → noice-efforts-dashboard → Efforts → Extra folders.
+          This folder's effort folder is skipped: {workspace.skipped}. Add it under Settings → Plugins → noice-efforts-dashboard → Efforts → Extra folders.
         </Text>
       </View>
     );
-  } else if (!root) {
+  } else if (!roots.length) {
     body = (
       <View style={{ padding: 12, gap: 8 }}>
-        <Text style={{ ...c.type.small, color: c.muted }}>No efforts here: {workspace.dir} has no .scratch folder with efforts.</Text>
+        <Text style={{ ...c.type.small, color: c.muted }}>No efforts here: {workspace.dir} has no effort folder with efforts.</Text>
         <Text style={{ ...c.type.small, color: c.muted }}>Add folders under Settings → Plugins → noice-efforts-dashboard → Efforts, or open All efforts from the sidebar.</Text>
       </View>
     );
   } else {
     const suggestion = props.mode === "unbound" && workspace.suggestion ? findEffort(data, workspace.suggestion.root, workspace.suggestion.slug) : null;
-    const others = root.efforts.filter((effort) => effort !== suggestion && effort.slug !== props.current?.slug);
+    const all = roots.flatMap((root) => root.efforts.map((effort) => ({ root, effort }))).sort((a, b) => b.effort.touchedMs - a.effort.touchedMs);
+    const others = all.filter(({ effort }) => effort !== suggestion && !(effort.root === props.current?.root && effort.slug === props.current.slug));
     const recent = others.slice(0, RECENT);
     body = (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 12 }}>
@@ -126,7 +133,7 @@ export function UnboundView(props: {
             c={c}
             value={query}
             onChange={setQuery}
-            placeholder={`Find an effort, ticket or doc in ${root.label}`}
+            placeholder={`Find an effort, ticket or doc in ${place}`}
             slash={visible}
             compact={props.compact}
           />
@@ -142,15 +149,15 @@ export function UnboundView(props: {
           />
         ) : (
           <>
-            <GroupLabel c={c} text={`Recent in ${root.label} · ${recent.length}`} />
-            {recent.map((effort) => (
+            <GroupLabel c={c} text={`Recent in ${place} · ${recent.length}`} />
+            {recent.map(({ root, effort }) => (
               <EffortRow key={effort.key} c={c} overview={data} root={root} effort={effort} onPress={() => choose(effort)} />
             ))}
             {others.length > recent.length ? (
               <View style={{ marginTop: 8 }}>
-                <FoldHeader c={c} name={`All efforts in ${root.label}`} count={root.efforts.length} open={allOpen} onToggle={() => setAllOpen(!allOpen)} />
+                <FoldHeader c={c} name={`All efforts in ${place}`} count={all.length} open={allOpen} onToggle={() => setAllOpen(!allOpen)} />
                 {allOpen
-                  ? others.slice(recent.length).map((effort) => (
+                  ? others.slice(recent.length).map(({ root, effort }) => (
                       <EffortRow key={effort.key} c={c} overview={data} root={root} effort={effort} onPress={() => choose(effort)} />
                     ))
                   : null}
@@ -165,8 +172,8 @@ export function UnboundView(props: {
     <View style={{ flex: 1, minHeight: 0, backgroundColor: c.s0 }} onLayout={onLayout}>
       {props.mode === "switch" ? <BackRow c={c} label={`Keep ${props.current?.slug ?? "effort"}`} onBack={() => props.onDone?.()} /> : null}
       {body}
-      {root && workspace ? (
-        <NewEffortModal c={c} open={creating} onOpenChange={setCreating} workspace={workspace} root={root} onStarted={() => props.onDone?.()} />
+      {roots.length && workspace ? (
+        <NewEffortModal c={c} open={creating} onOpenChange={setCreating} workspace={workspace} roots={roots} onStarted={() => props.onDone?.()} />
       ) : null}
     </View>
   );
@@ -208,13 +215,13 @@ export function SuggestionCard(props: {
   );
 }
 
-/** Names a new effort, starts a chat that charts it, and binds the workspace to it. */
+/** Names a new effort, starts a chat that charts it in one of the effort folders (the first unless picked), and binds the workspace to it. */
 export function NewEffortModal(props: {
   c: Palette;
   open: boolean;
   onOpenChange(open: boolean): void;
   workspace: WorkspaceInfo;
-  root: Root;
+  roots: Root[];
   onStarted?(agentId: string): void;
 }) {
   const { c } = props;
@@ -222,13 +229,15 @@ export function NewEffortModal(props: {
   const [slug, setSlug] = useState("");
   const [goal, setGoal] = useState("");
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const root = props.roots.find((candidate) => candidate.root === picked) ?? props.roots[0];
   const clean = slug.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  const taken = props.root.efforts.some((effort) => effort.slug === clean);
+  const taken = root.efforts.some((effort) => effort.slug === clean);
   const start = async () => {
     if (!clean || taken) return;
     setBusy(true);
     try {
-      const agentId = await startNewEffort({ workspaceId: props.workspace.id, root: props.root.root, slug: clean, goal: goal.trim() });
+      const agentId = await startNewEffort({ workspaceId: props.workspace.id, root: root.root, slug: clean, goal: goal.trim() });
       props.onOpenChange(false);
       setSlug("");
       setGoal("");
@@ -244,9 +253,23 @@ export function NewEffortModal(props: {
     <Modal title="New effort" icon={<Icon name="Map" size={18} color={c.fg} />} open={props.open} onOpenChange={props.onOpenChange}>
       <Modal.Content>
         <Text style={{ ...c.type.small, color: c.muted }}>
-          Starts a chat in {props.workspace.name} that charts {props.root.label}/.scratch/{clean || "<name>"}/map.md with the wayfinder skill, and binds
+          Starts a chat in {props.workspace.name} that charts {root.label}/{root.dir}/{clean || "<name>"}/map.md with the wayfinder skill, and binds
           this workspace to it. The plugin itself writes no effort files.
         </Text>
+        {props.roots.length > 1 ? (
+          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+            {props.roots.map((candidate) => (
+              <Button
+                key={candidate.root}
+                c={c}
+                kind={candidate === root ? "primary" : "ghost"}
+                label={candidate.dir}
+                title={candidate.root}
+                onPress={() => setPicked(candidate.root)}
+              />
+            ))}
+          </View>
+        ) : null}
         <TextInput value={slug} onChangeText={setSlug} placeholder="Folder name, e.g. acme-onboarding" placeholderTextColor={c.muted} autoCapitalize="none" style={input} />
         {taken ? <Text style={{ ...c.type.small, color: c.amber }}>{clean} already exists; bind it from the list instead.</Text> : null}
         <TextInput value={goal} onChangeText={setGoal} placeholder="Goal in a sentence (optional)" placeholderTextColor={c.muted} multiline style={[input, { minHeight: 60 }]} />

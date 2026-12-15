@@ -23,10 +23,10 @@ const TicketRefSchema = z.object({ num: z.string(), title: z.string() });
 export const EffortSummarySchema = z.object({
   /** Real path of the effort folder; the effort's identity everywhere. */
   key: z.string(),
-  /** Real path of the `.scratch` folder it sits in. */
+  /** Real path of the effort folder it sits in (`.scratch`, `.slipbox/efforts`). */
   root: z.string(),
   slug: z.string(),
-  /** The slug without the prefix most efforts in this `.scratch` share (`acme-app-`). */
+  /** The slug without the prefix most efforts in this effort folder share (`acme-app-`). */
   short: z.string(),
   /** map.md's `# ` title; without a map, the first `# ` of the biggest top-level Markdown file. */
   title: z.string().nullable(),
@@ -46,8 +46,12 @@ export type EffortSummary = z.infer<typeof EffortSummarySchema>;
 
 export const RootSchema = z.object({
   root: z.string(),
-  /** The folder that holds `.scratch` (`acme-app`). */
+  /** The folder that holds the effort folder (`acme-app`). */
   label: z.string(),
+  /** The effort folder inside it (`.scratch`, `.slipbox/efforts`). */
+  dir: z.string(),
+  /** What the UI calls it: `label`, or `acme-app · .slipbox/efforts` when `acme-app` also has an earlier effort folder. */
+  name: z.string(),
   efforts: z.array(EffortSummarySchema),
 });
 export type Root = z.infer<typeof RootSchema>;
@@ -73,9 +77,9 @@ export const WorkspaceInfoSchema = z.object({
   name: z.string(),
   projectName: z.string(),
   dir: z.string(),
-  /** Real path of the `.scratch` this workspace sees, null when it has none. */
-  root: z.string().nullable(),
-  /** Why this workspace's `.scratch` exists but isn't scanned (default exclusion, not listed in the settings). */
+  /** Real paths of the effort folders with efforts this workspace sees, in `effortDirs` order; empty when none. */
+  roots: z.array(z.string()),
+  /** Why one of this workspace's effort folders exists but isn't scanned (default exclusion, not listed in the settings). */
   skipped: z.string().nullable(),
   binding: BindingSchema.nullable(),
   /** Only for workspaces with no binding. */
@@ -207,7 +211,7 @@ export type UncommittedRow = z.infer<typeof UncommittedRowSchema>;
 
 const EffortDetailSchema = z.object({
   summary: EffortSummarySchema,
-  /** `acme-app/.scratch/acme-task`. */
+  /** `acme-app/.scratch/acme-task`, `acme-app/.slipbox/efforts/acme-task`. */
   displayPath: z.string(),
   title: z.string().nullable(),
   mapStatusRaw: z.string().nullable(),
@@ -270,8 +274,8 @@ export const searchRpc = defineRpc({
   name: "efforts.search",
   input: z.object({
     query: z.string(),
-    /** Limit to one `.scratch`; all known ones when omitted. */
-    root: z.string().optional(),
+    /** Limit to these effort folders; all known ones when omitted or empty. */
+    roots: z.array(z.string()).optional(),
     /** Effort to rank first (`key`). */
     current: z.string().optional(),
   }),

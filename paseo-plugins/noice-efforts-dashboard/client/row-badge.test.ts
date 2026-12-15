@@ -23,7 +23,7 @@ function makeEffort(overrides: Partial<EffortSummary> = {}): EffortSummary {
 function makeOverview(workspaces: WorkspaceInfo[], efforts: EffortSummary[] = [makeEffort()]): Overview {
   return {
     home: "/home/user",
-    roots: [{ root: "/w/.scratch", label: "acme", efforts }],
+    roots: [{ root: "/w/.scratch", label: "acme", dir: ".scratch", name: "acme", efforts }],
     workspaces,
     warnings: [],
     showHeaderButton: true,
@@ -38,7 +38,7 @@ function makeWorkspace(overrides: Partial<WorkspaceInfo> = {}): WorkspaceInfo {
     name: "Example",
     projectName: "acme",
     dir: "/w",
-    root: "/w/.scratch",
+    roots: ["/w/.scratch"],
     skipped: null,
     binding: null,
     suggestion: null,

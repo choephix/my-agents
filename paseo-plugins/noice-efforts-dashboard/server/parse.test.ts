@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { bucketOf, headFields, parseBlockedBy, statusWord, ticketKind } from "../shared/parse";
-import { resolveTickets, scanEffort, scratchFor, skipReason } from "./scan";
+import { resolveTickets, scanEffort, rootsFor, skipReason } from "./scan";
 
 // Synthetic fixtures exercise the free-form ticket and map formats.
 
@@ -77,9 +77,10 @@ describe("symlinked .scratch roots", () => {
     await writeFile(path.join(shared, "acme-task", "map.md"), "# acme-task\n");
     await mkdir(path.join(dir, "worktree"));
     await symlink(shared, path.join(dir, "worktree", ".scratch"));
-    const real = await scratchFor(path.join(dir, "acme-app"), dir);
-    expect(await scratchFor(path.join(dir, "worktree"), dir)).toBe(real);
-    expect(await scratchFor("~/worktree/.scratch", dir)).toBe(real);
+    const real = await rootsFor(path.join(dir, "acme-app"), dir, [".scratch"]);
+    expect(real).toHaveLength(1);
+    expect(await rootsFor(path.join(dir, "worktree"), dir, [".scratch"])).toEqual(real);
+    expect(await rootsFor("~/worktree/.scratch", dir, [".scratch"])).toEqual(real);
   });
 });
 

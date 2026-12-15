@@ -200,7 +200,7 @@ export function usePrefetch() {
  * Server search, 150 ms after the last keystroke. `settling` is true while the typed query hasn't
  * been sent yet, so callers show "Searching…" instead of an empty result.
  */
-export function useSearch(query: string, scope: { root?: string; current?: string }) {
+export function useSearch(query: string, scope: { roots?: string[]; current?: string }) {
   const search = useRpc(searchRpc);
   const [settled, setSettled] = useState(query);
   useEffect(() => {
@@ -208,7 +208,7 @@ export function useSearch(query: string, scope: { root?: string; current?: strin
     return () => clearTimeout(timer);
   }, [query]);
   const result = useQuery({
-    queryKey: ["efforts", "search", settled, scope.root, scope.current],
+    queryKey: ["efforts", "search", settled, scope.roots?.join("\0"), scope.current],
     queryFn: () => search({ query: settled, ...scope }),
     enabled: settled.length > 0,
     staleTime: 5_000,

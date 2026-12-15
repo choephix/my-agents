@@ -152,7 +152,7 @@ export function EffortPopover({ workspaceId, theme, layout, close }: PluginButto
           {summary?.mapStatus ? <Tag c={c} text={summary.mapStatus} /> : null}
         </View>
         <Text numberOfLines={2} style={{ ...c.type.small, color: c.muted, marginTop: 2, marginLeft: 20 }}>
-          {data?.destination ?? summary?.destination ?? data?.displayPath ?? `.scratch/${effort.slug}`}
+          {data?.destination ?? summary?.destination ?? data?.displayPath ?? effort.slug}
         </Text>
         {counts && (counts.total || fog.length) ? (
           <>

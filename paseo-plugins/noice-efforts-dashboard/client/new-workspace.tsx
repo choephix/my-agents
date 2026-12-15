@@ -97,7 +97,7 @@ export function buildEffortOptions(input: {
  */
 export function projectLikelyHasEfforts(overview: Overview | null, projectName: string | null): boolean {
   if (!overview || !projectName) return false;
-  if (overview.workspaces.some((workspace) => workspace.projectName === projectName && workspace.root !== null)) return true;
+  if (overview.workspaces.some((workspace) => workspace.projectName === projectName && workspace.roots.length > 0)) return true;
   return overview.roots.some((root) => root.efforts.length > 0 && root.label === projectName);
 }
 

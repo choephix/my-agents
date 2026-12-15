@@ -24,12 +24,13 @@ afterAll(async () => {
 
 type FolderSettings = PluginSettings<(typeof folderSettings)["schema"]>;
 
-function mockSettings(values: Partial<{ extraFolders: string[]; excludedFolders: string[]; showHeaderButton: boolean; commitsShown: number }> = {}): FolderSettings {
+function mockSettings(values: Partial<{ effortDirs: string[]; extraFolders: string[]; excludedFolders: string[]; showHeaderButton: boolean; commitsShown: number }> = {}): FolderSettings {
   return {
     read: async () => ({
       status: "ready",
       revision: "1",
       values: {
+        effortDirs: [".scratch"],
         extraFolders: [],
         excludedFolders: [],
         showHeaderButton: true,

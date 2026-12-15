@@ -157,13 +157,13 @@ describe("projectLikelyHasEfforts", () => {
           name: "main",
           projectName: "beta",
           dir: "/w/beta",
-          root: "/w/beta-docs/.scratch",
+          roots: ["/w/beta-docs/.scratch"],
           skipped: null,
           binding: null,
           suggestion: null,
         },
       ],
-      [{ root: "/w/acme/.scratch", label: "acme", efforts: [makeEffort({ root: "/w/acme/.scratch" })] }],
+      [{ root: "/w/acme/.scratch", label: "acme", dir: ".scratch", name: "acme", efforts: [makeEffort({ root: "/w/acme/.scratch" })] }],
     );
     expect(projectLikelyHasEfforts(overview, "acme")).toBe(true);
     expect(projectLikelyHasEfforts(overview, "beta")).toBe(true);
