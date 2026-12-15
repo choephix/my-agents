@@ -82,13 +82,13 @@ describe("effortOptionDescription", () => {
     const effort = makeEffort({
       slug: "onboarding-flow",
       short: "onboarding-flow",
-      title: "Onboarding Flow",
+      title: "Smoother first run",
       mapStatus: null,
       counts: { total: 0, done: 0, ready: 0, claimed: 0, blocked: 0, parked: 0 },
       touchedMs: NOW - 3 * 24 * 3600_000,
       rootLabel: "beta-docs",
     });
-    expect(effortOptionDescription(effort, { multiRoot: true, now: NOW })).toBe("map only · 3d · beta-docs · Onboarding Flow");
+    expect(effortOptionDescription(effort, { multiRoot: true, now: NOW })).toBe("map only · 3d · beta-docs · Smoother first run");
   });
 });
 
