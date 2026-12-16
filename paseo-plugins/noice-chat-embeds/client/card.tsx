@@ -1,17 +1,19 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import type { PluginTheme, RpcOutput } from "@getpaseo/plugin";
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
-import { Markdown } from "@getpaseo/plugin/client/ui";
-import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Markdown, useToast } from "@getpaseo/plugin/client/ui";
+import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { type GestureResponderEvent, Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { z } from "zod";
 import { formatNumberedFootnotes, markFootnoteLinks, readFootnotes } from "../shared/footnotes";
-import { embedKind, isMarkdownPath, readEmbedAsset, readEmbedFile } from "../shared/preferences";
+import { embedKind, isMarkdownPath, readEmbedAsset, readEmbedFile, settleMemo } from "../shared/preferences";
 import { cardColors, slipColors } from "./card-colors";
 import { FootnoteScope } from "./footnotes";
 import { useWikiLinks } from "./markdown";
+import { type MenuItem, type MenuPoint, PopMenu } from "./menu";
 import { embedsAsLinks, parseMessage, type Piece, splitFolds } from "./parse";
 import { checkSvg, svgDataUri, unescapeSvg } from "./svg";
+import { hasTextSelection, pressedLink } from "./web";
 
 export const embedCardSchema = z.object({
   original: z.string(),
@@ -94,12 +96,32 @@ function useToggle(key: string): [boolean, () => void] {
 }
 
 /**
- * Runs an RPC whenever `key` changes; starts from the last answer for `key`, so a remount doesn't
- * pass through "loading". `load` null means not wanted now. A thrown call reads as unreadable.
+ * Bumped per real path when this client settles or reopens that file, so every card of it reads it
+ * again. Listeners run only then: nothing runs while idle.
+ */
+const revisions = new Map<string, number>();
+const revisionListeners = new Set<() => void>();
+
+function subscribeRevisions(listener: () => void): () => void {
+  revisionListeners.add(listener);
+  return () => revisionListeners.delete(listener);
+}
+
+function bumpRevision(file: string): void {
+  revisions.set(file, (revisions.get(file) ?? 0) + 1);
+  for (const listener of revisionListeners) listener();
+}
+
+/**
+ * Runs an RPC whenever `key` changes, or the file its answer names was settled or reopened here;
+ * starts from the last answer for `key`, so a remount or a re-read doesn't pass through "loading".
+ * `load` null means not wanted now. A thrown call reads as unreadable.
  */
 function useRead<T>(load: (() => Promise<T>) | null, key: string): T | { status: "error"; message: string } | null {
   type Result = T | { status: "error"; message: string };
   const [result, setResult] = useState<Result | null>(() => (load ? (results.get(key) as Result | undefined) ?? null : null));
+  const file = (result as { path?: unknown } | null)?.path;
+  const revision = useSyncExternalStore(subscribeRevisions, () => (typeof file === "string" ? revisions.get(file) ?? 0 : 0));
   const loadRef = useRef(load);
   loadRef.current = load;
   useEffect(() => {
@@ -115,7 +137,7 @@ function useRead<T>(load: (() => Promise<T>) | null, key: string): T | { status:
       });
     }
     return () => { live = false; };
-  }, [key, load === null]);
+  }, [key, load === null, revision]);
   return result;
 }
 
@@ -139,14 +161,28 @@ interface CardHeaderProps {
   kind?: { word: string; color: string };
   /** Leaves room at the right for the slip's emoji, which overhangs the card's top-right corner. */
   sticker?: boolean;
+  /** Filled with what the open-on-the-side button does (web), for the card's menu. */
+  openSideRef?: { current: (() => void) | null };
 }
 
 /** One row: the kind word, the original `![[…]]` text, the detail, an optional action, the open-on-the-side button. */
-function CardHeader({ theme, original, href, detail, cardHovered, action, onPress, pressLabel, kind, sticker }: CardHeaderProps) {
+function CardHeader({ theme, original, href, detail, cardHovered, action, onPress, pressLabel, kind, sticker, openSideRef }: CardHeaderProps) {
   const [hovered, setHovered] = useState(false);
   // Paseo exposes no file-open API to plugins, so the button clicks a hidden Paseo Markdown file link.
   const linkHost = useRef<View>(null);
   const forwarding = useRef(false);
+  const openSide = () => {
+    // The hidden link sits inside the button's Pressable; its synthetic click must not re-trigger the press.
+    if (Platform.OS !== "web" || forwarding.current) return;
+    const host = linkHost.current as unknown as { querySelector(selector: string): { click(): void } | null } | null;
+    forwarding.current = true;
+    try {
+      host?.querySelector("a")?.click();
+    } finally {
+      forwarding.current = false;
+    }
+  };
+  if (openSideRef) openSideRef.current = href ? openSide : null;
   const faint = { color: theme.colors.foregroundMuted, fontFamily: MONO, fontSize: 9, lineHeight: 12, textAlign: "left" as const };
   const main = (
     <>
@@ -184,17 +220,7 @@ function CardHeader({ theme, original, href, detail, cardHovered, action, onPres
             aria-label="Open on the side"
             onHoverIn={() => setHovered(true)}
             onHoverOut={() => setHovered(false)}
-            onPress={() => {
-              // The hidden link sits inside this Pressable; its synthetic click must not re-trigger the press.
-              if (Platform.OS !== "web" || forwarding.current) return;
-              const host = linkHost.current as unknown as { querySelector(selector: string): { click(): void } | null } | null;
-              forwarding.current = true;
-              try {
-                host?.querySelector("a")?.click();
-              } finally {
-                forwarding.current = false;
-              }
-            }}
+            onPress={openSide}
             style={{
               width: 20,
               height: 20,
@@ -217,8 +243,8 @@ function CardHeader({ theme, original, href, detail, cardHovered, action, onPres
   );
 }
 
-/** A small text toggle in the header row (Show page, Code). */
-function HeaderToggle({ theme, label, onToggle }: { theme: PluginTheme; label: string; onToggle(): void }) {
+/** A small text toggle in the header row (Show page, Code, Settle). */
+function HeaderToggle({ theme, label, onToggle }: { theme: PluginTheme; label: string; onToggle(event: GestureResponderEvent): void }) {
   const [hovered, setHovered] = useState(false);
   return (
     <Pressable
@@ -389,8 +415,63 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
   // Measured, so a file that fits the folded height gets no toggle and no fade.
   const [contentHeight, setContentHeight] = useState(0);
   const foldable = ok !== null && !loop && !foldedSettled && contentHeight > FOLDED_TEXT_HEIGHT;
+
+  // A memo (a Markdown file in a box's memos/) settles and reopens from its card: header buttons and a menu.
+  const memo = ok?.memo === true && !loop;
+  const web = Platform.OS === "web";
+  const settle = useRpc(settleMemo);
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<MenuPoint | null>(null);
+  const openSide = useRef<(() => void) | null>(null);
+  const change = (mode: "settle" | "save" | "reopen") => {
+    if (!ok || busy) return;
+    const file = ok.path;
+    setBusy(true);
+    settle({ path: file, mode })
+      .then((answer) => {
+        if (answer.status === "error") return toast.error(answer.message);
+        // A settled card that was opened by hand folds again once settled.
+        if (mode !== "reopen" && settledOpen) toggleSettled();
+        bumpRevision(file);
+      })
+      .catch(() => toast.error("The memo could not be changed."))
+      .finally(() => setBusy(false));
+  };
+  const menuItems: MenuItem[] = [
+    ...(settled
+      ? [{ label: "Reopen", onSelect: () => change("reopen") }]
+      : [
+          { label: "Settle", onSelect: () => change("settle") },
+          { label: "Save & settle", onSelect: () => change("save") },
+        ]),
+    ...(web ? [{ label: "Open on the side", onSelect: () => openSide.current?.() }] : []),
+  ];
+  // Shown while the mouse is over the card; phones have no hover, so always there.
+  const showSettle = memo && (cardHovered || !web || busy || menu !== null);
+  const contextMenu = memo && web
+    ? {
+        onContextMenu: (event: GestureResponderEvent & { nativeEvent: { clientX: number; clientY: number }; preventDefault(): void; stopPropagation(): void }) => {
+          // A link or selected text keeps the browser's own menu.
+          if (pressedLink(event) || hasTextSelection()) return;
+          event.preventDefault();
+          // The innermost memo card's menu only.
+          event.stopPropagation();
+          setMenu({ x: event.nativeEvent.clientX, y: event.nativeEvent.clientY });
+        },
+      }
+    : null;
+
   const actions = (
     <>
+      {!showSettle ? null : settled ? (
+        <HeaderToggle theme={theme} label={busy ? "Reopening…" : "↺ Reopen"} onToggle={() => change("reopen")} />
+      ) : (
+        <>
+          <HeaderToggle theme={theme} label={busy ? "Settling…" : "✓ Settle"} onToggle={() => change("settle")} />
+          <HeaderToggle theme={theme} label="▾" onToggle={(event) => setMenu({ x: event.nativeEvent.pageX - 140, y: event.nativeEvent.pageY + 12 })} />
+        </>
+      )}
       {foldedSettled ? (
         <Text style={{ color: theme.colors.foregroundMuted, fontFamily: MONO, fontSize: 10, lineHeight: 12, paddingHorizontal: 5, opacity: cardHovered ? 0.85 : 0.6 }}>
           ▸ settled
@@ -402,7 +483,8 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
     </>
   );
   return (
-    <View style={foldedSettled ? { opacity: cardHovered ? 0.92 : 0.68 } : undefined}>
+    <View style={foldedSettled ? { opacity: cardHovered ? 0.92 : 0.68 } : undefined} {...(contextMenu as object)}>
+      {menu ? <PopMenu at={menu} items={menuItems} theme={theme} onClose={() => setMenu(null)} /> : null}
       <CardHeader
         theme={theme}
         original={data.alias ?? data.original}
@@ -414,6 +496,7 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
         pressLabel={foldedSettled ? "Open settled slip" : undefined}
         kind={kind}
         sticker={sticker}
+        openSideRef={openSide}
       />
       {result?.status === "error" ? (
         <Note theme={theme}>{result.message}</Note>

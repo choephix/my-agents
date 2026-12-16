@@ -2,7 +2,8 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { listedBoxes, readAsset, readFileWindow, resolveNames } from "./server/read-file";
-import { preferences, readChatRepo, readEmbedAsset, readEmbedFile, resolveVaultNames } from "./shared/preferences";
+import { settleMemoFile } from "./server/settle";
+import { preferences, readChatRepo, readEmbedAsset, readEmbedFile, resolveVaultNames, settleMemo } from "./shared/preferences";
 
 const run = promisify(execFile);
 
@@ -12,6 +13,7 @@ export default function contribute(server: PluginServerContext) {
   server.handle(readEmbedFile, async (input, context) => readFileWindow(input, context, await listedBoxes()));
   server.handle(readEmbedAsset, async (input, context) => readAsset(input, context, await listedBoxes()));
   server.handle(resolveVaultNames, async (input, context) => resolveNames(input, context, await listedBoxes()));
+  server.handle(settleMemo, async (input) => settleMemoFile(input, await listedBoxes()));
   server.handle(readChatRepo, async ({ agentId }, { paseo }) => {
     const agent = await paseo.agents.ref(agentId).refresh();
     if (!agent) return { url: null };

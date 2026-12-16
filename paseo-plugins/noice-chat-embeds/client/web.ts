@@ -218,6 +218,13 @@ export function observeFootnoteClicks(root: unknown, accent: string, onTrigger: 
   };
 }
 
+/** Web: whether the page has text selected, so a right click on it keeps the browser's own menu (Copy). */
+export function hasTextSelection(): boolean {
+  if (Platform.OS !== "web") return false;
+  const page = globalThis as { getSelection?(): { toString(): string } | null };
+  return !!page.getSelection?.()?.toString();
+}
+
 /**
  * Web: an empty, invisible popover shown while a footnote column is open. Paseo's shortcuts leave Escape alone while
  * any DOM popover is open (its lib/overlay-root.ts, `keyBelongsToDomPopover`); without it, the Escape that closes a

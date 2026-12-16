@@ -90,6 +90,12 @@ function boxOf(target: string, boxes: readonly string[]): string | null {
   return found;
 }
 
+/** A Markdown file in a slip box's `memos/` folder (its own box's, not a nested box's). */
+export function isBoxMemo(real: string, boxes: readonly string[]): boolean {
+  const box = boxOf(real, boxes);
+  return box !== null && isMarkdownPath(real) && path.relative(box, real).split(path.sep)[0] === "memos";
+}
+
 /** `~/…` for paths under the home folder. */
 function shortPath(full: string): string {
   const home = homedir();
@@ -330,10 +336,10 @@ function slipKind(real: string, kind: string | undefined, boxes: readonly string
 }
 
 /** A Markdown file's slip fields for its card: settled, its kind, and its emoji (slips only). */
-function slipFields(real: string, front: Front | null, boxes: readonly string[]): { settled?: true; kind?: string; emoji?: string } {
+function slipFields(real: string, front: Front | null, boxes: readonly string[]): { settled?: true; kind?: string; emoji?: string; memo?: true } {
   const kind = slipKind(real, front?.kind, boxes);
   const emoji = kind && front?.emoji ? { emoji: front.emoji } : {};
-  return { ...(front?.settled ? { settled: true } : {}), ...(kind ? { kind } : {}), ...emoji };
+  return { ...(front?.settled ? { settled: true } : {}), ...(kind ? { kind } : {}), ...emoji, ...(isBoxMemo(real, boxes) ? { memo: true } : {}) };
 }
 
 /**

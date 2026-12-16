@@ -89,6 +89,8 @@ export const readEmbedFile = defineRpc({
       kind: z.string().optional(),
       /** A slip's front matter `emoji:`. */
       emoji: z.string().optional(),
+      /** A Markdown file in a slip box's `memos/` folder, which `settleMemo` can settle or reopen. */
+      memo: z.boolean().optional(),
       /** A slice or cut-short file's footnote definitions from the rest of the file, those `text` opens. */
       footnotes: z.record(z.string(), z.string()).optional(),
       /** A capture, an attachment or a manual note (folder or front matter `kind:`): its `[^id]` stays as written. */
@@ -116,6 +118,16 @@ export const readEmbedAsset = defineRpc({
       body: z.string(),
     }),
     readError,
+  ]),
+});
+
+/** Settles a memo (`settled:` and `settled_by:`), saves and settles it (also `settled_as: saved`), or reopens it. */
+export const settleMemo = defineRpc({
+  name: "message-embeds.settle-memo",
+  input: z.object({ path: z.string(), mode: z.enum(["settle", "save", "reopen"]) }),
+  output: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ok") }),
+    z.object({ status: z.literal("error"), message: z.string() }),
   ]),
 });
 

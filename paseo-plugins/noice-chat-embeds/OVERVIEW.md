@@ -30,6 +30,18 @@ An embedded slip-box slip shows its kind the way the slip-box desk does. Its hea
 - Nested embeds each show their own kind.
 - A part of a slip (`#Heading`, `#L10-L42`) shows its file's kind; a line range that ends inside the front matter reads none of it.
 
+## Settling memos
+
+A memo, any Markdown file in a slip box's `memos/` folder (its own box's, not a box nested in it), can be settled or reopened from its card. Captures, scraps, effort files, mocks, attachments and files outside the boxes get none of this, and nothing else is ever written.
+
+- **Header buttons**, shown while the mouse is over the card (always on iOS and Android): **✓ Settle** on an open memo, with a **▾** next to it that opens the menu below; **↺ Reopen** on a settled one, folded or open. While the change is written the button reads "Settling…" or "Reopening…".
+- **Right click** anywhere on a memo's card (desktop and web app) opens a small menu: **Settle**, **Save & settle** and **Open on the side** on an open memo; **Reopen** and **Open on the side** on a settled one. A right click on a link, or with text selected, keeps the browser's own menu; on a memo embedded inside another memo, the inner one's menu opens. A click outside, a right click outside, or Escape closes it.
+- **Settle** adds `settled: <today>` (the daemon host's local date) and `settled_by: stefan via paseo` to the memo's front matter; **Save & settle** also adds `settled_as: saved`; **Reopen** removes all three. The other fields, their order, comments and the body stay as written. The file is read and written back at the moment of the click, so an edit made since the card was drawn is kept.
+- Afterwards every card of that file in the chats this window shows reads it again, nested ones included, keeping their last text until the new one arrives: a settled memo folds to its one-line settled card, a reopened one opens. Cards in other windows or on other devices catch up when they are next drawn.
+- A memo that is gone, or a write that fails, shows an error toast and leaves the card as it was.
+
+This writes the same three fields as the slip-box desk and the `slipbox` plugin's Slip panel; the front-matter edit is a copy of the Slip panel's, since plugins can't import each other.
+
 ## Folds
 
 An embedded Markdown file can hold folds, written as the slip-box desk reads them: `<details>` (or `<details open>`), then `<summary>The line you click</summary>` as the first non-blank line after it (or on the `<details>` line itself), then the body, then `</details>`, each tag on a line of its own, at most three spaces in, outside fenced code. Tags pair as nested; a tag without its partner stays text as written. A fold shows as one line, a small muted ▸ and its summary (inline Markdown; "Details" when there is none). A click opens its body behind a thin rule on the left and turns the ▸ into ▾; another click closes it. A fold written `<details open>` starts open. A fold's body can hold embeds and further folds. What you opened stays open when the chat scrolls the card away and back. A link inside a summary opens the link and leaves the fold as it is.
