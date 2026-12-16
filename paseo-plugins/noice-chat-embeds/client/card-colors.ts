@@ -40,3 +40,34 @@ export function cardColors(theme: PluginTheme) {
     borderHover: mix(c.border, c.foregroundMuted, 0.55),
   };
 }
+
+/**
+ * The slip-box desk's colour per slip kind (slipbox-desk web/src/base.css, --k-*). A note has none. A Map, as the kind
+ * comes from front matter, where `kind: constructor` must find nothing.
+ */
+const KIND_COLORS: ReadonlyMap<string, string> = new Map([
+  ["ask", "#6f9fd4"],
+  ["get", "#00a5e4"],
+  ["promise", "#facc15"],
+  ["proposal", "#3d64f5"],
+  ["read", "#4a505c"],
+  ["track", "#4cc38a"],
+  ["capture", "#e07fb6"],
+  ["manual", "#fff59d"],
+  ["scrap", "#c98f5c"],
+  ["map", "#4da3ff"],
+  ["ticket", "#6fd43f"],
+  ["research", "#d97cf2"],
+]);
+
+/**
+ * An embedded file's card colours and the colour of its kind word. A slip of a coloured kind leans toward the desk's
+ * colour for it: background 11%, outline 45%, the word the kind a little toward the text so it reads on dark and light
+ * themes. A settled slip, a note, or a file that is no slip keeps the plain card, with a muted word.
+ */
+export function slipColors(theme: PluginTheme, kind: string | undefined, settled: boolean) {
+  const { background, border } = cardColors(theme);
+  const k = kind && !settled ? KIND_COLORS.get(kind) : undefined;
+  if (!k) return { background, border, word: theme.colors.foregroundMuted };
+  return { background: mix(background, k, 0.11), border: mix(border, k, 0.45), word: mix(k, theme.colors.foreground, 0.28) };
+}

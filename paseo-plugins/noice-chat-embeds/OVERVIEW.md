@@ -1,4 +1,4 @@
-Shows inline file previews when an assistant writes an Obsidian-style embed such as `![[src/app.ts#L40-80]]`. The embed text is replaced by a compact card that keeps the original spelling, shows the requested line range, and loads a bounded preview. A preview taller than its folded height gets a **▾ More** toggle in the header (also a tap on the faded bottom edge) that expands it to scroll, and **▴ Less** to fold it back; the preview text itself is not a tap target, so it can be selected and copied. The file link opens the normal Paseo file panel on the side.
+Shows inline file previews when an assistant writes an Obsidian-style embed such as `![[src/app.ts#L40-80]]`. The embed text is replaced by a compact card (tinted by kind for slip-box slips, below) that keeps the original spelling, shows the requested line range, and loads a bounded preview. A preview taller than its folded height gets a **▾ More** toggle in the header (also a tap on the faded bottom edge) that expands it to scroll, and **▴ Less** to fold it back; the preview text itself is not a tap target, so it can be selected and copied. The file link opens the normal Paseo file panel on the side.
 
 Only complete embeds in assistant messages are converted. Fenced code blocks, inline code, and half-typed embeds stay as the assistant wrote them. Relative paths are looked up in the slip boxes first (below), then resolve from the chat's working directory. Missing, unreadable, binary, and oversized requests show a muted error instead of breaking the message.
 
@@ -19,6 +19,16 @@ An embedded Markdown file whose front matter has a non-empty `settled:` field (a
 Embeds inside an embedded Markdown file show as cards inside its card, as in omp's md-embed: two files deep, after which embeds show as plain links. A file embedded inside itself, at any depth, shows "Already embedded above." instead of repeating. Wiki links inside an embedded file are linked too. Paths in an embedded file resolve the same way as in the reply, except that a slip-box name is looked up in the embedded file's own box first (below); they never resolve from the embedded file's own folder.
 
 The plugin is enabled by default, and one switch covers every embed kind below, colour swatches included. Use **⌘K → Toggle file embeds** (or Ctrl+K on Windows and Linux) for a quick switch. The same setting is available at **Settings → Plugins → noice-chat-embeds → File embeds**. Turning it off leaves native Paseo message rendering untouched. Opening Paseo tab links in place (last section) has its own switch next to it.
+
+## Slip kinds
+
+An embedded slip-box slip shows its kind the way the slip-box desk does. Its header starts with the kind in small capitals (`ASK`, `PROPOSAL`, `TRACK`…), and the card leans toward the desk's colour for that kind: the background 11% of the way, the outline 45%. The slip's `emoji:` sits over the card's top-right corner, and the open-on-the-side button moves left to make room for it. Colours are mixed from the theme's own, so the same kinds read on dark and light themes.
+
+- The kind is read as the desk reads it: anything in a box's `scraps/` is a scrap; inside an effort (a box's `efforts/<effort>/` or a project's `.scratch/<effort>/`) `map.md` is a map, files under `issues/` are tickets and the rest research; otherwise the front matter's `kind:`, and without one, files in `captures/` are captures and in `memos/` or `mocks/` notes. Files in a box's `attachments/`, and Markdown files outside any box without `kind:`, are no slips and keep the plain card.
+- Colours: ask `#6f9fd4`, get `#00a5e4`, promise `#facc15`, proposal `#3d64f5`, read `#4a505c`, track `#4cc38a`, capture `#e07fb6`, manual `#fff59d`, scrap `#c98f5c`, map `#4da3ff`, ticket `#6fd43f`, research `#d97cf2`, copied from the desk's stylesheet. Recolouring a kind on the desk needs the same edit here.
+- A note, a kind without a colour, and a settled slip keep the plain card; their kind word is muted. A settled slip's emoji is dimmed.
+- Nested embeds each show their own kind.
+- A part of a slip (`#Heading`, `#L10-L42`) shows its file's kind; a line range that ends inside the front matter reads none of it.
 
 ## Folds
 

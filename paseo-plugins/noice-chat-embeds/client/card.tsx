@@ -1,5 +1,5 @@
 import { useRpc } from "@getpaseo/plugin/client";
-import type { PluginTheme } from "@getpaseo/plugin";
+import type { PluginTheme, RpcOutput } from "@getpaseo/plugin";
 import type { PluginTimelineItemProps } from "@getpaseo/plugin/client";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import { createContext, createElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -7,7 +7,7 @@ import { Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions
 import { z } from "zod";
 import { formatNumberedFootnotes, markFootnoteLinks, readFootnotes } from "../shared/footnotes";
 import { embedKind, isMarkdownPath, readEmbedAsset, readEmbedFile } from "../shared/preferences";
-import { cardColors } from "./card-colors";
+import { cardColors, slipColors } from "./card-colors";
 import { FootnoteScope } from "./footnotes";
 import { useWikiLinks } from "./markdown";
 import { embedsAsLinks, parseMessage, type Piece, splitFolds } from "./parse";
@@ -135,10 +135,14 @@ interface CardHeaderProps {
   onPress?: () => void;
   /** Label for screen readers when `onPress` is set. */
   pressLabel?: string;
+  /** A slip's kind, as a word in capitals before the original text, in `color`. */
+  kind?: { word: string; color: string };
+  /** Leaves room at the right for the slip's emoji, which overhangs the card's top-right corner. */
+  sticker?: boolean;
 }
 
-/** One row: the original `![[…]]` text, the detail, an optional action, the open-on-the-side button. */
-function CardHeader({ theme, original, href, detail, cardHovered, action, onPress, pressLabel }: CardHeaderProps) {
+/** One row: the kind word, the original `![[…]]` text, the detail, an optional action, the open-on-the-side button. */
+function CardHeader({ theme, original, href, detail, cardHovered, action, onPress, pressLabel, kind, sticker }: CardHeaderProps) {
   const [hovered, setHovered] = useState(false);
   // Paseo exposes no file-open API to plugins, so the button clicks a hidden Paseo Markdown file link.
   const linkHost = useRef<View>(null);
@@ -146,6 +150,9 @@ function CardHeader({ theme, original, href, detail, cardHovered, action, onPres
   const faint = { color: theme.colors.foregroundMuted, fontFamily: MONO, fontSize: 9, lineHeight: 12, textAlign: "left" as const };
   const main = (
     <>
+      {kind ? (
+        <Text style={{ color: kind.color, fontSize: 9, lineHeight: 12, fontWeight: "700", letterSpacing: 0.8 }}>{kind.word.toUpperCase()}</Text>
+      ) : null}
       <Text numberOfLines={1} style={{ ...faint, flex: 1, opacity: cardHovered ? 0.85 : 0.5 }} selectable={!onPress}>
         {original}
       </Text>
@@ -154,7 +161,7 @@ function CardHeader({ theme, original, href, detail, cardHovered, action, onPres
     </>
   );
   return (
-    <View style={{ paddingLeft: 9, paddingRight: 4, paddingTop: 3, paddingBottom: onPress ? 3 : 2 }}>
+    <View style={{ paddingLeft: 9, paddingRight: sticker ? 30 : 4, paddingTop: 3, paddingBottom: onPress ? 3 : 2 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 20 }}>
         {onPress ? (
           <Pressable
@@ -353,16 +360,19 @@ function Fold({ fold, foldKey, ...frame }: MarkdownFrame & { fold: Extract<Piece
   );
 }
 
-function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, stateKey, stack }: BodyProps) {
-  const read = useRpc(readEmbedFile);
+type TextRead = RpcOutput<typeof readEmbedFile> | { status: "error"; message: string } | null;
+
+interface TextProps extends BodyProps {
+  /** The file's answer, read by the frame. */
+  result: TextRead;
+  /** The slip's kind word and its colour. */
+  kind?: { word: string; color: string };
+  sticker: boolean;
+}
+
+function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, stateKey, stack, result, kind, sticker }: TextProps) {
   const [expanded, toggleExpanded] = useToggle(stateKey);
   const [settledOpen, toggleSettled] = useToggle(`${stateKey}\nsettled`);
-  // The embedding file, when nested: a box name is looked up in its box first.
-  const from = stack.at(-1);
-  const result = useRead(
-    () => read({ agentId, path: data.path, lineStart: data.lineStart, lineEnd: data.lineEnd, heading: data.heading, from }),
-    `text\n${agentId}\n${from}\n${data.path}\n${data.lineStart}\n${data.lineEnd}\n${data.heading}`,
-  );
   const ok = result?.status === "ok" ? result : null;
   const markdown = ok !== null && (isMarkdownPath(data.path) || isMarkdownPath(ok.path));
   // Footnote definitions leave the text: on web its references open them as popouts; phones number them at the end.
@@ -402,6 +412,8 @@ function TextEmbed({ data, agentId, theme, background, bodyHeight, cardHovered, 
         action={actions}
         onPress={foldedSettled ? toggleSettled : undefined}
         pressLabel={foldedSettled ? "Open settled slip" : undefined}
+        kind={kind}
+        sticker={sticker}
       />
       {result?.status === "error" ? (
         <Note theme={theme}>{result.message}</Note>
@@ -545,25 +557,52 @@ function HtmlEmbed({ data, agentId, theme, bodyHeight, cardHovered, stateKey, st
 }
 
 function EmbedFrame({ data, agentId, theme, bodyHeight, stack }: FrameProps) {
-  // Same background as the agent card (theme tokens, a little toward surface2).
-  const background = cardColors(theme).background;
+  const kind = embedKind(data.path);
+  // A text file is read here, not in TextEmbed: a slip's kind colours the frame, from the first frame of a remount on.
+  const read = useRpc(readEmbedFile);
+  // The embedding file, when nested: a box name is looked up in its box first.
+  const from = stack.at(-1);
+  const result = useRead(
+    kind === "text" ? () => read({ agentId, path: data.path, lineStart: data.lineStart, lineEnd: data.lineEnd, heading: data.heading, from }) : null,
+    `text\n${agentId}\n${from}\n${data.path}\n${data.lineStart}\n${data.lineEnd}\n${data.heading}`,
+  );
+  // A file inside itself shows only a note, so it wears no kind.
+  const slip = result?.status === "ok" && !stack.includes(result.path) ? result : null;
+  const settled = slip?.settled === true;
+  // The agent card's colours (theme tokens, a little toward surface2), leaning toward the slip's kind.
+  const colors = slipColors(theme, slip?.kind, settled);
   const cardStyle = useMemo(() => ({
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: colors.border,
     borderRadius: 8,
-    backgroundColor: background,
-    marginVertical: 5,
+    backgroundColor: colors.background,
     overflow: "hidden" as const,
-  }), [theme.colors.border, background]);
+  }), [colors.border, colors.background]);
   const [cardHovered, setCardHovered] = useState(false);
   // Plugin rows carry no id here; the same embed text twice in one chat shares its open state.
   const stateKey = [agentId, ...stack, data.original].join("\n");
-  const props: BodyProps = { data, agentId, theme, background, bodyHeight, cardHovered, stateKey, stack };
-  const kind = embedKind(data.path);
+  const props: BodyProps = { data, agentId, theme, background: colors.background, bodyHeight, cardHovered, stateKey, stack };
+  const emoji = slip?.emoji;
   return (
     // Hover brightens the header texts. Pointer events, not a Pressable: an outer Pressable never got hover on web.
-    <View onPointerEnter={() => setCardHovered(true)} onPointerLeave={() => setCardHovered(false)} style={cardStyle}>
-      {kind === "image" ? <ImageEmbed {...props} /> : kind === "html" ? <HtmlEmbed {...props} /> : <TextEmbed {...props} />}
+    <View onPointerEnter={() => setCardHovered(true)} onPointerLeave={() => setCardHovered(false)} style={{ marginVertical: 5 }}>
+      <View style={cardStyle}>
+        {kind === "image" ? (
+          <ImageEmbed {...props} />
+        ) : kind === "html" ? (
+          <HtmlEmbed {...props} />
+        ) : (
+          <TextEmbed {...props} result={result} kind={slip?.kind ? { word: slip.kind, color: colors.word } : undefined} sticker={!!emoji} />
+        )}
+      </View>
+      {emoji ? (
+        // Outside the card, which clips: it overhangs the top-right corner, as on the desk's embedded slips.
+        <View pointerEvents="none" style={{ position: "absolute", top: -9, right: 6, opacity: settled ? 0.6 : 1 }}>
+          <Text style={{ fontSize: 19, lineHeight: 22, textShadowColor: "rgba(0, 0, 0, 0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 }}>
+            {emoji}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -273,24 +273,67 @@ export async function readAsset(
 const FENCE = /^\s*(?:>\s?)*\s*(`{3,}|~{3,})/;
 const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 const SETTLED_FIELD = /^settled:[ \t]*[^\s#]/;
-/** Words as someone wrote them (a capture, a note Stefan wrote on the desk), where a `[^id]:` line must stay. */
-const LITERAL_KIND = /^kind:[ \t]*["']?(?:capture|manual)["']?[ \t]*(?:#.*)?$/i;
+const KIND_FIELD = /^kind:[ \t]*["']?([a-z][\w-]*)/i;
+const EMOJI_FIELD = /^emoji:[ \t]*["']?([^\s"'#]+)/;
 
-/** Whether a Markdown file's front matter has a line matching `field` (`settled:`, `kind: capture`). */
-function frontMatterHas(lines: readonly string[], field: RegExp): boolean {
-  if (lines[0] !== "---") return false;
-  let found = false;
+/** The front matter fields a card shows: whether `settled:` is set, `kind:` and `emoji:`. */
+interface Front {
+  settled: boolean;
+  kind?: string;
+  emoji?: string;
+}
+
+function readFrontLine(front: Front, line: string): void {
+  if (SETTLED_FIELD.test(line)) front.settled = true;
+  front.kind ??= KIND_FIELD.exec(line)?.[1].toLowerCase();
+  front.emoji ??= EMOJI_FIELD.exec(line)?.[1];
+}
+
+/** A Markdown file's front matter; null when it has none or it never closes. */
+function readFront(lines: readonly string[]): Front | null {
+  if (lines[0] !== "---") return null;
+  const front: Front = { settled: false };
   for (let i = 1; i < lines.length; i++) {
-    if (lines[i] === "---") return found;
-    if (field.test(lines[i])) found = true;
+    if (lines[i] === "---") return front;
+    readFrontLine(front, lines[i]);
   }
-  return false;
+  return null;
 }
 
 /** A slip-box capture or dropped file, as the slip-box desk tells them by folder. */
 function inLiteralFolder(real: string): boolean {
   const folder = path.basename(path.dirname(real));
   return folder === "captures" || folder === "attachments";
+}
+
+/** Words as someone wrote them (a capture, a note Stefan wrote on the desk), where a `[^id]:` line must stay. */
+function isLiteral(real: string, front: Front | null): boolean {
+  return inLiteralFolder(real) || front?.kind === "capture" || front?.kind === "manual";
+}
+
+/**
+ * A slip's kind, as the slip-box desk reads it (and omp's md-embed `slipKind`): agent documents by where they lie
+ * (`scraps/`, an effort's `map.md`, its `issues/` and the rest, in a box's `efforts/` or a project's `.scratch/`), else
+ * `kind:`, else captures and memos by their folder. Files in a box's `attachments/`, and files in no box without
+ * `kind:`, have none.
+ */
+function slipKind(real: string, kind: string | undefined, boxes: readonly string[]): string | undefined {
+  const box = boxOf(real, boxes);
+  const rel = box === null ? undefined : path.relative(box, real).split(path.sep).join("/");
+  const effort = /^efforts\/[^/]+\/(.+)$/.exec(rel ?? "")?.[1] ?? /\/\.scratch\/[^/]+\/(.+)$/.exec(real)?.[1];
+  if (effort) return effort === "map.md" ? "map" : `/${effort}`.includes("/issues/") ? "ticket" : "research";
+  if (rel === undefined) return kind;
+  const folder = rel.split("/")[0];
+  if (folder === "attachments") return undefined;
+  if (folder === "scraps") return "scrap";
+  return kind ?? (folder === "captures" ? "capture" : folder === "memos" || folder === "mocks" ? "note" : undefined);
+}
+
+/** A Markdown file's slip fields for its card: settled, its kind, and its emoji (slips only). */
+function slipFields(real: string, front: Front | null, boxes: readonly string[]): { settled?: true; kind?: string; emoji?: string } {
+  const kind = slipKind(real, front?.kind, boxes);
+  const emoji = kind && front?.emoji ? { emoji: front.emoji } : {};
+  return { ...(front?.settled ? { settled: true } : {}), ...(kind ? { kind } : {}), ...emoji };
 }
 
 /**
@@ -308,7 +351,7 @@ function footnoteFields(literal: boolean, text: string, whole: string | null): {
  * whose text matches (any case), up to the next heading of its level or higher. Blank lines at
  * either end are dropped.
  */
-async function readSection(real: string, size: number, heading: string): Promise<Output> {
+async function readSection(real: string, size: number, heading: string, boxes: readonly string[]): Promise<Output> {
   if (size > MAX_SCAN_BYTES) return error("too-large", "This file is too large to search for a heading.");
   let source: Buffer;
   try {
@@ -350,16 +393,17 @@ async function readSection(real: string, size: number, heading: string): Promise
   while (from < to && !lines[from].trim()) from++;
   while (to > from && !lines[to - 1].trim()) to--;
   const markdown = isMarkdownPath(real);
-  const settled = markdown && frontMatterHas(lines, SETTLED_FIELD) ? { settled: true } : {};
-  if (from === to) return { status: "ok", path: real, lineStart: headingLine, lineEnd: headingLine, text: "", truncated: false, ...settled };
+  const front = markdown ? readFront(lines) : null;
+  const slip = markdown ? slipFields(real, front, boxes) : {};
+  if (from === to) return { status: "ok", path: real, lineStart: headingLine, lineEnd: headingLine, text: "", truncated: false, ...slip };
   let last = from;
   let bytes = 0;
   while (last < to && bytes + lines[last].length <= MAX_BYTES) bytes += lines[last++].length + 1;
   // One endless first line: show its beginning.
   const text = last === from ? lines[from].slice(0, MAX_BYTES) : lines.slice(from, last).join("\n");
   last = Math.max(last, from + 1);
-  const notes = markdown ? footnoteFields(inLiteralFolder(real) || frontMatterHas(lines, LITERAL_KIND), text, lines.join("\n")) : {};
-  return { status: "ok", path: real, lineStart: from + 1, lineEnd: last, text, truncated: last < to, ...settled, ...notes };
+  const notes = markdown ? footnoteFields(isLiteral(real, front), text, lines.join("\n")) : {};
+  return { status: "ok", path: real, lineStart: from + 1, lineEnd: last, text, truncated: last < to, ...slip, ...notes };
 }
 
 export async function readFileWindow(
@@ -373,7 +417,7 @@ export async function readFileWindow(
   const file = await resolveEmbedPath(input.agentId, input.path, input.from, context, boxes);
   if ("status" in file) return file;
   const { real } = file;
-  if (input.heading) return readSection(real, file.size, input.heading);
+  if (input.heading) return readSection(real, file.size, input.heading, boxes);
 
   const lines: string[] = [];
   let bytes = 0;
@@ -384,8 +428,7 @@ export async function readFileWindow(
   let done = false;
   const markdown = isMarkdownPath(real);
   let frontMatter: "init" | "in" | "done" = markdown ? "init" : "done";
-  let fmSettled = false;
-  let fmLiteral = false;
+  const fm: Front = { settled: false };
   let fmClosed = false;
   const decoder = new StringDecoder("utf8");
 
@@ -397,10 +440,8 @@ export async function readFileWindow(
       if (text === "---") {
         frontMatter = "done";
         fmClosed = true;
-      } else if (SETTLED_FIELD.test(text)) {
-        fmSettled = true;
-      } else if (LITERAL_KIND.test(text)) {
-        fmLiteral = true;
+      } else {
+        readFrontLine(fm, text);
       }
     }
     if (lineNo >= start) {
@@ -458,11 +499,12 @@ export async function readFileWindow(
     while (first < lines.length && !lines[first].trim()) first++;
     if (first === lines.length) first = 0;
   }
-  const settled = fmClosed && fmSettled ? { settled: true } : {};
+  const front = fmClosed ? fm : null;
+  const slip = markdown ? slipFields(real, front, boxes) : {};
   const text = lines.slice(first).join("\n");
   let notes = {};
   if (markdown) {
-    const literal = inLiteralFolder(real) || (fmClosed && fmLiteral);
+    const literal = isLiteral(real, front);
     // A whole file holds its definitions; a range or a cut-short file brings those it uses from the rest.
     let whole: string | null = null;
     if (!literal && (input.lineStart !== undefined || truncated) && file.size <= MAX_SCAN_BYTES && text.includes("[^")) {
@@ -470,5 +512,5 @@ export async function readFileWindow(
     }
     notes = footnoteFields(literal, text, whole);
   }
-  return { status: "ok", path: real, lineStart: start + first, lineEnd: start + lines.length - 1, text, truncated, ...settled, ...notes };
+  return { status: "ok", path: real, lineStart: start + first, lineEnd: start + lines.length - 1, text, truncated, ...slip, ...notes };
 }
