@@ -180,7 +180,7 @@ export interface SetSettledOptions {
  */
 export function setSlipSettled(content: string, options: SetSettledOptions): string {
   const date = options.date ?? formatLocalDate();
-  const by = options.by ?? "user via paseo";
+  const by = options.by ?? "stefan via paseo";
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const fmMatch = FRONT_MATTER_RE.exec(content);
 
