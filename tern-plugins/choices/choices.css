@@ -1,9 +1,10 @@
 /* A choice: an omp Markdown link whose target starts with "@". Picked ones get the "picked" sheet (window.luau). */
 /* Tern underlines chat links with an inset box-shadow (a background stripe on touch layouts, which also pad
-   links 7px for tapping) from more specific rules, hence !important; content-box keeps the tint on the text. */
+   links 7px for tapping) from more specific rules, hence !important; content-box keeps the tint on the text.
+   Tern 0.9.60's own link colour outranks this rule too, hence !important on color here and below. */
 [data-surface="omp.session"] .md a[href^="@"] {
 	font-weight: 600;
-	color: light-dark(#a16207, #facc15);
+	color: light-dark(#a16207, #facc15) !important;
 	box-shadow: none !important;
 	background: rgb(250 204 21 / 10%) content-box !important;
 	border-radius: 2px;
@@ -33,7 +34,7 @@
 	+ * + * + * + * + [data-role="omp.user"],
 	+ * + * + * + * + * + [data-role="omp.user"]
 )) .md a[href^="@"]:not(:hover) {
-	color: light-dark(rgb(161 98 7 / 75%), #eab308);
+	color: light-dark(rgb(161 98 7 / 75%), #eab308) !important;
 	background: none !important;
 	--choice-code-bg: none;
 }

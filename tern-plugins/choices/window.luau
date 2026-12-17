@@ -154,7 +154,7 @@ local function restyle_picked()
 	local css = if #selectors == 0
 		then ""
 		else table.concat(selectors, ",\n")
-			.. " { background: #facc15 content-box !important; color: #000; --choice-code-bg: none; }"
+			.. " { background: #facc15 content-box !important; color: #000 !important; --choice-code-bg: none; }"
 	tern.css("picked", css)
 end
 
