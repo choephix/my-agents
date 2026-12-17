@@ -11,7 +11,9 @@
 //
 // An embed draws as a `> [!NOTE]` callout whose first line links the file with
 // the title EMBED_TITLE; the md-embed Tern plugin (tern-plugins/md-embed) keys its styling on that
-// title. Tern's native view draws the callout as a card; a plain terminal gets
+// title. A slip's emoji and kind lead that line (`💥 proposal · name.md`), and its kind follows the
+// title (`Embedded file · proposal`), which the plugin tints the card by. Tern's native view draws
+// the callout as a card; a plain terminal gets
 // a quote without the `[!NOTE]` line, since omp's terminal Markdown has no
 // callouts. Only `.md` files and pictures on absolute or `~` paths, or names found
 // in a slip box, embed; anything that does not resolve stays as written.
@@ -455,25 +457,50 @@ function embedBlock(raw: string, opts: RenderOptions, stack: readonly string[]):
 	if (cut > 0) lines.push("", `*… ${cut} more lines in ${link(basename(target.path), target.path)}*`);
 	if (numbered.list.length) lines.push("", ...render(numbered.list));
 
-	const label = target.alias ?? `${basename(target.path)}${part.label}`;
-	const header = link(label, target.path, EMBED_TITLE);
+	const front = frontMatter(all);
+	const kind = slipKind(target.path, front);
+	const tag = [front.get("emoji"), kind].filter(Boolean).join(" ");
+	const label = `${tag ? `${tag} · ` : ""}${target.alias ?? `${basename(target.path)}${part.label}`}`;
+	const header = link(label, target.path, kind ? `${EMBED_TITLE} · ${kind}` : EMBED_TITLE);
 	const block = opts.callouts ? ["[!NOTE]", header] : [header];
 	if (lines.some(line => line.trim() !== "")) block.push("", ...lines);
 	const callout = block.map(line => (line === "" ? ">" : `> ${line}`));
 	// A settled slip folds: the md-embed Tern plugin draws the `settled` summary as a tag on the card's
 	// top right and shows only the card's file line until it is clicked. A plain terminal has no
 	// `<details>`, so there it stays open.
-	if (!opts.callouts || !isSettled(all)) return callout;
+	if (!opts.callouts || !front.get("settled")) return callout;
 	return ["<details>", "<summary>settled</summary>", "", ...callout, "", "</details>"];
 }
 
-/** Whether the file's front matter has a non-empty `settled:` (the slip box's mark for a slip that no longer needs Stefan). */
-function isSettled(lines: readonly string[]): boolean {
-	if (lines[0] !== "---") return false;
+/** The top-level `key: value` fields of a file's front matter, values without quotes or a trailing `# comment`; empty values left out. */
+function frontMatter(lines: readonly string[]): Map<string, string> {
+	const fields = new Map<string, string>();
+	if (lines[0] !== "---") return fields;
 	for (let i = 1; i < lines.length && lines[i] !== "---"; i++) {
-		if (/^settled:[ \t]*[^\s#]/.test(lines[i]!)) return true;
+		const match = /^([\w-]+):(.*)$/.exec(lines[i]!);
+		if (!match) continue;
+		const value = match[2]!.replace(/(?:^|[ \t])#.*$/, "").trim().replace(/^(["'])(.*)\1$/, "$2");
+		if (value) fields.set(match[1]!, value);
 	}
-	return false;
+	return fields;
+}
+
+/**
+ * A slip's kind, as the slip box desk reads it (slipbox-desk server/box.ts, `agentKind` and where it is called): agent
+ * documents by where they lie (`scraps/`, an effort's `map.md`, `issues/` and the rest), else `kind:`, else captures
+ * and memos by their folder. An effort in a project's `.scratch/` reads like one in a box. Markdown files in a box's
+ * `attachments/` and files in no box without `kind:` have none.
+ */
+function slipKind(path: string, front: ReadonlyMap<string, string>): string | undefined {
+	const box = boxOf(path);
+	const rel = box ? relative(box, path) : undefined;
+	const effort = /^efforts\/[^/]+\/(.+)$/.exec(rel ?? "")?.[1] ?? /\/\.scratch\/[^/]+\/(.+)$/.exec(path)?.[1];
+	if (effort) return effort === "map.md" ? "map" : `/${effort}`.includes("/issues/") ? "ticket" : "research";
+	if (rel === undefined) return front.get("kind");
+	const folder = rel.split("/")[0];
+	if (folder === "attachments") return undefined;
+	if (folder === "scraps") return "scrap";
+	return front.get("kind") ?? (folder === "captures" ? "capture" : folder === "memos" || folder === "mocks" ? "note" : undefined);
 }
 
 /** Embeds MAX_DEPTH levels down, drawn as plain links. */

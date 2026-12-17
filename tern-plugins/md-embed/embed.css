@@ -2,7 +2,8 @@
    file with the title "Embedded file" (Tern shows the title, then the path, as the
    link's tooltip). These rules restyle only those callouts. */
 
-.sf-md .md .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) {
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) {
+	--k: initial; /* an embed inside a tinted one takes no tint from it (kinds below) */
 	align-self: stretch;
 	box-sizing: border-box;
 	width: 100%;
@@ -13,17 +14,45 @@
 	box-shadow: none;
 }
 
-.sf-md .md .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-ic {
+/* A slip's kind follows the title (`Embedded file · proposal`) and tints the card's outline and file line with the
+   slip box desk's colour for it (slipbox-desk web/src/base.css, --k-*, dark theme); the file line mixes it with the
+   text colour, so it reads on light themes too. A note, or a file that is no slip, keeps the accent. A settled slip's
+   gray outline (below) wins. No kind's name starts with another's, so the prefix matches stay apart. */
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · ask"]) { --k: #6f9fd4; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · get"]) { --k: #00a5e4; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · promise"]) { --k: #facc15; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · proposal"]) { --k: #3d64f5; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · read"]) { --k: #4a505c; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · track"]) { --k: #4cc38a; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · capture"]) { --k: #e07fb6; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · manual"]) { --k: #fff59d; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · scrap"]) { --k: #c98f5c; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · map"]) { --k: #4da3ff; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · ticket"]) { --k: #6fd43f; }
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · research"]) { --k: #d97cf2; }
+
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · "]) {
+	border-color: rgb(from var(--k, var(--accent)) r g b / 70%);
+}
+
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file · "]) > .co-body > p:first-of-type > a {
+	color: color-mix(in oklab, var(--k, var(--accent)) 75%, currentColor);
+}
+
+/* Tern draws a callout's kind label ("Note.") as a `div.co-title` run in before the first paragraph, so the file
+   line is the body's first `p`, not its first child. */
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-ic,
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body > .co-title {
 	display: none;
 }
 
-.sf-md .md .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-body > p:first-child {
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body > p:first-of-type {
 	margin: 0 0 6px;
 	font: 12px var(--mono);
 	opacity: 0.7;
 }
 
-.sf-md .md .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) :is(h1, h2, h3, h4, h5, h6) {
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) :is(h1, h2, h3, h4, h5, h6) {
 	margin: 12px 0 4px;
 	font-size: 1.05em;
 	color: inherit;
@@ -31,8 +60,8 @@
 
 /* Bodies of embeds, and of callouts holding one, span the width, so an embed inside your
    own callout is as wide as it, and callouts inside an embed line up the same at every depth. */
-.sf-md .md .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-body,
-.sf-md .md .callout > .co-body:has(> .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) {
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body,
+.sf-md .md .callout > .co-body:has(> .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) {
 	flex: 1 1 auto;
 	min-width: 0;
 }
@@ -43,8 +72,8 @@
    right corner; the card's outline goes gray; while the block is closed the card shows only its file line,
    and the summary covers the card so a click anywhere on it opens it.
    Each top-level block of a reply sits in its own `.md`; inside a callout the blocks are plain siblings. */
-.sf-md .md:has(> .md-markup > .md-details):has(+ .md > .callout.note > .co-body > p:first-child > a[title^="Embedded file"]),
-.sf-md .md .md-markup:has(> .md-details):has(+ .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) {
+.sf-md .md:has(> .md-markup > .md-details):has(+ .md > .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]),
+.sf-md .md .md-markup:has(> .md-details):has(+ .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) {
 	position: relative;
 	z-index: 1;
 	height: 0;
@@ -53,12 +82,12 @@
 }
 
 /* Top-level blocks sit in a column with a 12px gap; this one must not add a second gap. */
-.sf-md .md:has(> .md-markup > .md-details):has(+ .md > .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) {
+.sf-md .md:has(> .md-markup > .md-details):has(+ .md > .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) {
 	margin-bottom: -12px;
 }
 
-.sf-md .md:has(+ .md > .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) > .md-markup > .md-details > .md-summary,
-.sf-md .md .md-markup:has(+ .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) > .md-details > .md-summary {
+.sf-md .md:has(+ .md > .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) > .md-markup > .md-details > .md-summary,
+.sf-md .md .md-markup:has(+ .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) > .md-details > .md-summary {
 	position: absolute;
 	top: -14px;
 	right: 10px;
@@ -73,8 +102,8 @@
 	opacity: 0.5;
 }
 
-.sf-md .md:has(+ .md > .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) > .md-markup > .md-details > .md-summary > .md-chev,
-.sf-md .md .md-markup:has(+ .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) > .md-details > .md-summary > .md-chev {
+.sf-md .md:has(+ .md > .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) > .md-markup > .md-details > .md-summary > .md-chev,
+.sf-md .md .md-markup:has(+ .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) > .md-details > .md-summary > .md-chev {
 	width: 9px;
 	height: 9px;
 	margin-top: 1.5px;
@@ -82,31 +111,31 @@
 
 /* Closed, the summary also covers the folded card (14px above it + its 37px file line), so a click
    anywhere on the card opens it. */
-.sf-md .md:has(+ .md > .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) > .md-markup > .md-details:not(.open) > .md-summary,
-.sf-md .md .md-markup:has(+ .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) > .md-details:not(.open) > .md-summary {
+.sf-md .md:has(+ .md > .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) > .md-markup > .md-details:not(.open) > .md-summary,
+.sf-md .md .md-markup:has(+ .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) > .md-details:not(.open) > .md-summary {
 	left: 0;
 	right: 0;
 	height: 51px;
 	padding-right: 10px;
 }
 
-.sf-md .md:has(> .md-markup > .md-details) + .md > .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]),
-.sf-md .md .md-markup:has(> .md-details) + .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) {
+.sf-md .md:has(> .md-markup > .md-details) + .md > .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]),
+.sf-md .md .md-markup:has(> .md-details) + .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) {
 	border-color: rgb(128 128 128 / 45%);
 }
 
-.sf-md .md:has(> .md-markup > .md-details:not(.open)) + .md > .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-body > :not(:first-child),
-.sf-md .md .md-markup:has(> .md-details:not(.open)) + .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-body > :not(:first-child) {
+.sf-md .md:has(> .md-markup > .md-details:not(.open)) + .md > .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body > :not(p:first-of-type),
+.sf-md .md .md-markup:has(> .md-details:not(.open)) + .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body > :not(p:first-of-type) {
 	display: none;
 }
 
-.sf-md .md:has(> .md-markup > .md-details:not(.open)) + .md > .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-body > p:first-child,
-.sf-md .md .md-markup:has(> .md-details:not(.open)) + .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) > .co-body > p:first-child {
+.sf-md .md:has(> .md-markup > .md-details:not(.open)) + .md > .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body > p:first-of-type,
+.sf-md .md .md-markup:has(> .md-details:not(.open)) + .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) > .co-body > p:first-of-type {
 	margin: 0;
 }
 
 /* `</details>` after the embed draws as an empty block that would still take a gap. */
-.sf-md .md:has(> .callout.note > .co-body > p:first-child > a[title^="Embedded file"]) + .md:has(> .md-markup:empty),
-.sf-md .md .callout.note:has(> .co-body > p:first-child > a[title^="Embedded file"]) + .md-markup:empty {
+.sf-md .md:has(> .callout.note > .co-body > p:first-of-type > a[title^="Embedded file"]) + .md:has(> .md-markup:empty),
+.sf-md .md .callout.note:has(> .co-body > p:first-of-type > a[title^="Embedded file"]) + .md-markup:empty {
 	display: none;
 }
