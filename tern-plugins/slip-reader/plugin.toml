@@ -1,0 +1,12 @@
+schema = 1
+id = "slip-reader"
+name = "Slip reader"
+version = "0.1.0"
+description = "Opening a slip-box memo or capture shows a glass quick look; Enter opens the desk's own reader in a browser block."
+window = "window.luau"
+# Global: entry `styles` don't reach a window mount (tried, Tern 2026-12-17), so every class here starts `sr-`.
+styles = ["look.css"]
+
+# The quick look: the slip as Tern's own Markdown in the window's modal slot (window.luau mounts it).
+[ui.look]
+entry = "look.luau"

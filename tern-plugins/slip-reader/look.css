@@ -1,0 +1,127 @@
+/* The quick look (look.luau): one glass card, the head fixed, the slip scrolling under it. Global (plugin.toml), hence
+   the `sr-` on every class. */
+
+.sr-look {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	display: flex;
+	flex-direction: column;
+	width: min(880px, 92vw);
+	max-height: 86vh;
+	border-radius: var(--r-panel);
+	background: var(--modal-fill);
+	backdrop-filter: var(--modal-filter);
+	box-shadow: 0 0 0 1px var(--l2), 0 24px 64px rgba(0, 0, 0, 0.35);
+	font-family: var(--sans);
+	color: var(--t1);
+	overflow: hidden;
+}
+
+.sr-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 18px;
+	border-bottom: 1px solid var(--l1);
+}
+
+.sr-emoji {
+	font-size: 20px;
+}
+
+.sr-title {
+	flex: 1;
+	margin: 0;
+	font-size: 16px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sr-meta {
+	color: var(--t3);
+	font-size: 12px;
+}
+
+.sr-actions {
+	display: flex;
+	gap: 6px;
+}
+
+.sr-act {
+	padding: 4px 10px;
+	border: 1px solid var(--l2);
+	border-radius: var(--r-ctl);
+	background: transparent;
+	color: var(--t2);
+	font: inherit;
+	font-size: 12px;
+}
+
+.sr-act:hover {
+	background: var(--bg-5);
+	color: var(--t1);
+}
+
+.sr-act.sr-primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: #fff;
+}
+
+.sr-note {
+	margin: 0;
+	padding: 18px;
+	color: var(--t3);
+}
+
+.sr-look.ready .sr-note {
+	display: none;
+}
+
+.sr-body {
+	flex: 1;
+	min-height: 0;
+	padding: 4px 22px 22px;
+	overflow: auto;
+}
+
+/* What the slip links, at the foot: a slip opens in this quick look, a file in a browser block. */
+.sr-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 10px 18px 14px;
+	border-top: 1px solid var(--l1);
+}
+
+.sr-none {
+	display: none;
+}
+
+.sr-link {
+	max-width: 280px;
+	padding: 3px 9px;
+	border: 1px solid var(--l2);
+	border-radius: var(--r-chip);
+	background: var(--bg-4);
+	color: var(--t2);
+	font: inherit;
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.sr-link:hover {
+	color: var(--t1);
+	border-color: var(--accent);
+}
+
+.sr-file {
+	background: transparent;
+	color: var(--t3);
+}

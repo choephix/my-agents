@@ -20,6 +20,14 @@ Draws the embeds of the [md-embed omp extension](../.omp/extensions/md-embed) (`
 tern plugin install github.com/choephix/my-agents/tern-plugins/md-embed --force
 ```
 
+## [Slip reader](slip-reader)
+
+Opening a memo or capture of a slip box anywhere in Tern (a path in a chat, the Files pane, a desk link) shows a glass quick look: the slip in Tern's own Markdown, with what it links as buttons at the foot. Enter (or Open reader) opens the slip-box desk's own reader for it in a browser block beside, where every embed, footnote and answer works; Float puts it in a picture in picture, In place in the focused pane's slot, Source opens the file. Ctrl-clicking a desk link skips the quick look. The quick look shows no pictures (Tern draws none in a window mount) and its text links don't open: use the buttons. Needs the desk running: after installing, run Palette › "Slip reader: set desk address" once on that machine and paste the desk's address.
+
+```sh
+tern plugin install github.com/choephix/my-agents/tern-plugins/slip-reader --force
+```
+
 ## [Theme rules](theme-rules)
 
 Switches Tern's theme by rules: the focused omp's profile, the current session, the session's host. The rules are a JSON file on the server your agents run on, served over HTTP (webshare: `~/www/webshare/tern-theme` → `~/.config/tern-theme`), so an agent there edits the file and the theme follows on the next focus change. After installing, run Palette › "Theme rules: set rules URL" once on that machine and paste the file's URL (`<webshare origin>/tern-theme/rules.json`). Palette › "Theme rules: why this theme" shows the host, session and profile Tern sees and which rule matched.
